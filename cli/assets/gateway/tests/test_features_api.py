@@ -89,7 +89,7 @@ def test_the_listing_shape_and_defaults(rig):
     assert set(j) == {"features", "store", "kill_switch", "profile", "code_sha"}
     rows = {f["id"]: f for f in j["features"]}
     assert set(rows) == {f.id for f in F.FEATURES}
-    assert {i: f["state"] for i, f in rows.items() if f["state"] != "off"} == {"tool_diet": "shadow", "idle_thread_advisor": "on", "rule_compact": "on"}   # owner, 2026-12-24 and -29
+    assert {i: f["state"] for i, f in rows.items() if f["state"] != "off"} == {"tool_diet": "shadow", "idle_thread_advisor": "on", "rule_compact": "on", "script_runner": "on"}   # owner, 2026-12-24 and -29
     # Derived (the old assertion named six layers): editable means live and wired, and the original six are among them.
     assert {i for i, f in rows.items() if f["editable"]} == {f.id for f in F.FEATURES if f.live and f.wired}
     assert {"hoist", "delta", "budget", "prefetch", "tool_subset", "nonllm_compress"} <= {i for i, f in rows.items() if f["editable"]}

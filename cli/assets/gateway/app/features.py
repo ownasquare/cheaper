@@ -533,6 +533,14 @@ FEATURES: tuple = (
               "or models follow it is not measured. Needs the plugin installed (cheaper install plugin).",
         docs="docs/plugin/2026-12-29-idle-thread-advisor.md"),
     Feature(
+        id="script_runner", label="Script runs on the cheapest model", group="Observation",
+        summary="Claude Code only: asks the main session to hand test, build, gate and other script runs, and the "
+                "reading of their output, to a helper agent on the cheapest model. Failures are fixed by the session.",
+        states=SWITCH, env="CHEAPER_SCRIPT_RUNNER", live=True, wired=True, default="on",
+        proof="An instruction, which the model can ignore. The saving is not measured and no saving row is written. "
+              "Work already given to another agent is not covered. Needs the plugin or `cheaper install`.",
+        docs="docs/plugin/2026-12-29-script-runner.md"),
+    Feature(
         id="recon_notice", label="Repo-wide search notice", group="Observation",
         summary="Claude Code plugin only: tells you when the last turn ran many repo-wide searches and about "
                 "how many tokens they added.",
@@ -629,7 +637,9 @@ BY_ID = {f.id: f for f in FEATURES}
 # Features that act in a harness plugin, not on a gateway request: a switch here, but no layer to run, attribute or
 # prove lossless in the gateway.
 CLIENT_SIDE = frozenset({"idle_thread_advisor", "recon_notice", "full_read_notice", "parallel_sessions_notice",
-                         "plan_gate", "block_handover", "rule_diet", "mcp_diet", "rule_compact"})
+                         "plan_gate", "block_handover", "rule_diet", "mcp_diet", "rule_compact", "script_runner"})
+# Two-state plugin switches read as their hooks read them: the kill switch applies and a blank variable is no choice.
+_HOOK_READ_SWITCHES = frozenset({"rule_compact", "script_runner"})
 
 # SAVINGS PROFILES (Speed / Balanced / Quality). The rule, the copy and the payload builder are pure and live in
 # profiles.py; the facts they read are the generated layer_class.py. This module owns what touches the world: the
@@ -1011,7 +1021,7 @@ def _state_of(f: Feature, env: Mapping[str, str]) -> str:
         if _truthy(env.get(KILL_ENV)):
             return "off"
         return "shadow" if str(env.get(f.env, "")).strip().lower() in ("shadow", "on") else "off"
-    if f.id == "rule_compact":   # as rule_guard.js: the kill switch applies and a blank variable is no choice
+    if f.id in _HOOK_READ_SWITCHES:   # as rule_guard.js and script_rule.js
         layers = getattr(env, "maps", (env,))
         value = next((v for v in (str(m.get(f.env, "")).strip() for m in layers) if v), f.default)
         return "off" if _truthy(env.get(KILL_ENV)) or not _truthy(value) else "on"
@@ -1040,7 +1050,7 @@ def describe(environ: Optional[Mapping[str, str]] = None) -> dict:
         state = _state_of(f, env)
         if f.id in ov and f.live:
             source = by = "override"
-        elif f.env in base and (f.id != "rule_compact" or str(base[f.env]).strip()):
+        elif f.env in base and (f.id not in _HOOK_READ_SWITCHES or str(base[f.env]).strip()):
             source = by = "env"
         elif f.id in members:
             source, by = "profile", None

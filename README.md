@@ -218,7 +218,7 @@ One idea, delivered on every surface where a model runs:
 | Piece | What it is | Where it applies |
 |-------|-----------|------------------|
 | **Skill** | The triage-and-escalate procedure + complexity rubric | Claude app / Claude Code |
-| **Agents** | Three tiered sub-agents (`router-triage`, `router-solver-sonnet`, `router-solver-opus`) the skill dispatches to | Claude app / Claude Code |
+| **Agents** | Three tiered sub-agents (`router-triage`, `router-solver-sonnet`, `router-solver-opus`) the skill dispatches to, and `cheaper-script-runner`, which runs scripts on the cheapest model. That last part is on by default in Claude Code; switch `script_runner` (Features tab or `CHEAPER_SCRIPT_RUNNER=off`) turns it off | Claude app / Claude Code |
 | **Hook** | Always-on policy injection each turn | Claude Code |
 | **Plugin** | Skill + agents + hook as one managed unit (local marketplace) — an alternative to installing the three separately | Claude app / Claude Code |
 | **Gateway** | Anthropic- **and** OpenAI-compatible proxy that routes and logs every call *from a client you have pointed at it* | Claude Code, SDKs, any tool with a custom base URL |

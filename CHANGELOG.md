@@ -21,6 +21,10 @@ is `cheaper@0.4.2`.
   sizes count each tool name once. See the review sections of the two docs in `docs/plugin/`.
 
 ### Added
+- **Script runs go to the cheapest model, on by default** (plugin 0.5.26, switch `script_runner`, Claude Code only). The
+  session is asked to hand test, build, gate and other script runs, and the reading of their output, to the helper agent
+  `cheaper-script-runner`; failures are still fixed by the session. The model can ignore the line, and no saving is
+  measured. Off: the Features tab or `CHEAPER_SCRIPT_RUNNER=off`.
 - **Rule compaction is a switch on the Features tab, on by default** (plugin 0.5.25). It uses your own tokens, edits
   your Claude Code user settings file and makes the model read checked shorter copies of your rule files. That a model
   behaves the same was not measured, and no saving is measured. `cheaper rules compact off` stops it. A blank
