@@ -59,10 +59,11 @@ Evidence: *real* = a small script against a temporary home produced it from an o
 ## Tests and documents
 
 - [ ] T1 `cli/test/diet_review.test.js`: does each test fail without its fix (MCP side)
+  - Yes, all 14 of the file, which reach the shared core through `cheaper mcp`; see T1 of the rule diet's checklist, also for the run that is still queued. The fixes that had no test at all (named under I1) have one now in `diet_step4`, and so have three more in `mcp_diet.js`: signs kept from history that cannot be listed or read, "the switch is still on" after a restore, and the short name of a plugin's server for `keep`.
 - [x] T2 The other suites of the MCP diet at the reviewed commit: names and counts
   - At `e574c902`, heavy-run on FMP (macOS): `mcp_diet` 12, `mcp_diet_apply` 22, `mcp_diet_hook` 7, `mcp_diet_probe` 2, `mcp_diet_uninstall` 5, all passed, 0 skipped. They are part of the 188 of the rule diet's checklist.
 - [x] T3 Affected suites run at the pushed commit: counts read from the summary
-  - One run for both diets, see the rule diet's checklist: 783 tests at `4c235c66`, 782 passed; the one failure is a test of spec 014. The MCP files: the counts of T2, all passed.
+  - One run for both diets, see the rule diet's checklist: 798 tests at `84db449d`, 797 passed; the one failure is a test of spec 014. The MCP files: the counts of T2, all passed.
 - [x] D1 `CHANGELOG.md` entry against the code
   - As in the rule diet's checklist; the sizes are added.
 - [x] D2 `docs/plugin/2026-12-29-mcp-diet.md` against the code
