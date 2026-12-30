@@ -31,13 +31,59 @@ A resumed review starts at the first unticked line. A ticked line is redone only
 
 ## B. Source changed since `e574c902`
 
-- [ ] B1 `cli/src/diet_core.js`, T014 part (`d544b8a4`)
-- [ ] B2 `cli/src/rule_diet.js`, T014 part (`d544b8a4`)
-- [ ] B3 `cli/src/diet_core.js`, step 4 fixes (`840d8709`, `7ccd4dab`, `e6af37c8`)
-- [ ] B4 `cli/src/rule_diet.js`, step 4 fixes (`840d8709`)
-- [ ] B5 `cli/src/mcp_diet.js`, step 4 fixes (`840d8709`, `4c235c66`)
-- [ ] B6 `cli/src/uninstall.js`, all threads (`840d8709`, `51452cf9`, `4a26ba17`, `e5b5d3ab`): the diet
+- [x] B1 `cli/src/diet_core.js`, T014 part (`d544b8a4`)
+  - Three lines of `reconcile` changed: a name that lost one entry loses all its entries (`lost`), `asked` is a set per
+    name, and a copy is added only beside an entry that is Cheaper's (`mine`). Read against the design in
+    `blind-spots.md`: it is what was designed.
+  - The one direction that loses something is a copy's path left in a project's file after the record let go of it:
+    with compaction installed the original is excluded for the user, so that rule would load nowhere in that project,
+    and `restore` would say "restored". Followed through every way an entry leaves the record (`removeEntries` with
+    `retain`, `removeEverywhere`, `--forget-missing`, the rollback of a failed write, a `pending` record, `adopt` and
+    `moveEntry`): none drops a copy from the record while its path stays in the file. Probe P1 below shows five of them.
+  - These lines run for the MCP diet too. Its record holds one entry per name except between the two writes of one
+    `reconcile` (a server that changed its kind), so `lost` and the set change nothing there (*read*). No MCP test
+    holds them; the four T014 rows and the "changed path" row do, all through the rule diet.
+  - *Read*, P3, left: `retain` drops a name whose own path went while its copy stayed. No caller asks for that (a
+    name's entries are always dropped together), so it is not reachable today.
+- [x] B2 `cli/src/rule_diet.js`, T014 part (`d544b8a4`)
+  - `items`, `retain`, `add`, `copyPaths` and the `held` names in `reconcile`. The copy's path is built as
+    `rule_compact.js` builds it (`placeOf`: `<config>/rules/cheaper-compact/rules/<name>.md`), read in both files; no
+    test ties the two together (see C1). The guard (`rule_guard.js`, read only) says nothing for an original whose
+    place is left out too, which is what FR-016 wants.
+  - Probe P1 (a one-off node script against a temporary home, about 20 calls of the module, git replaced by a stub that
+    fails at once because the projects are no repositories; nothing installed, no switch touched):
+    1. two rules with copies, `keep` one: the other keeps its copy on record, and `restore` then leaves no file. Right.
+    2. a `pending` record that holds a copy the file never got: the next sync writes both paths, declines nothing. Right.
+    3. the write fails while a copy joins an older record: the record is as before, no temporary file stays. Right.
+    4. a manifest that is not JSON: nothing is written, the copy stays. Right. A manifest that parses but has no usable
+       `sources`: the copy's path is taken out of the project. **S2.**
+    5. a renamed project is restored with both paths; `--forget-missing` names all three paths. Right.
+    6. a rule in a subfolder gets its copy's path. Right. A rule called `constructor`: **S1.**
+  - **S1, P3, real, since T014.** `a.copies[n]` and `held[name]` read inherited properties. For a rule file called
+    `constructor.md` (or `toString`, `valueOf`, `hasOwnProperty` ...) the record then "holds" a second entry whose
+    value is a function, which is never in the settings file: the next sync takes the rule's exclusion back and
+    stores the name as deleted by the user, so it is never left out again until `unkeep`. With a compaction record
+    that cannot be read the same name makes every addition in the project be refused ("glob characters"). The safe
+    direction (the rule loads; nothing of the user's is written or lost), but a false entry in `declined`.
+  - **S2, P3, real.** The comment says "A record of compaction that cannot be read changes nothing", and
+    `rule_compact.readRecord` calls a manifest without usable `sources` unreadable and touches nothing. The diet read
+    such a manifest as "no copies" and took the copies' paths out, so the copies load again in projects that left the
+    rule out (tokens, no loss).
+- [x] B3 `cli/src/diet_core.js`, step 4 fixes (`840d8709`, `7ccd4dab`, `e6af37c8`)
+  - Not reviewed again (step 4 wrote and held them). Asked only: did each survive `d544b8a4` and the merges? The file
+    was read whole at `d544b8a4`; `step4-mutations.js --check` finds each of its 100 anchors exactly once, 58 of them in
+    this file's fix lines. T014 changed only the three lines under B1. Yes.
+- [x] B4 `cli/src/rule_diet.js`, step 4 fixes (`840d8709`)
+  - Survived: `findRule`, `unkeep` refusing a name that is not kept, `adopt` in `report`, `declined` kept past 90
+    days, the shared `said` and `printSync`. T014 did not touch them.
+- [x] B5 `cli/src/mcp_diet.js`, step 4 fixes (`840d8709`, `4c235c66`)
+  - Survived; no commit after `4c235c66` touches the file. M1 and M3 as step 4 left them.
+- [x] B6 `cli/src/uninstall.js`, all threads (`840d8709`, `51452cf9`, `4a26ba17`, `e5b5d3ab`): the diet
       parts, and whether another thread's change undid one
+  - G1 (the CLI stays while a diet could not restore), G8 (the switch is still on) and the purge refusal are all there.
+    `e5b5d3ab` (spec 016) changed `uninstallHook` only. The order is diets, then rule compaction, then plugin and CLI:
+    with T014 either order is right, because the diet's restore takes both paths out whether or not the copy still
+    exists, and compaction's restore writes the user's settings file, never a project's.
 
 ## C. Tests changed since `e574c902`
 
