@@ -161,6 +161,16 @@ test('the plugin id is the one the installer registers', () => {
   assert.equal(S.PLUGIN_ID, P.PLUGIN_ID);
 });
 
+// Max review M12: the routing skill said "three agents ship" after this feature added a fourth, which it does not use.
+test('the routing skill counts its three routing agents, and the script runner is the only other agent', () => {
+  const agents = fs.readdirSync(path.join(PLUGIN, 'agents')).filter((f) => f.endsWith('.md')).sort();
+  assert.deepEqual(agents.filter((f) => !f.startsWith('router-')), [S.AGENT_NAME + '.md']);
+  assert.equal(agents.filter((f) => f.startsWith('router-')).length, 3);
+  const skill = fs.readFileSync(path.join(PLUGIN, 'skills', 'adaptive-model-router', 'SKILL.md'), 'utf8');
+  assert.match(skill, /Three ready-made routing agents ship in `agents\/`/);
+  assert.doesNotMatch(skill, /ready-made agents/);
+});
+
 // ---------------------------------------------------------------- standalone, through a real process
 
 function sandbox(t, { agent = true, plugin } = {}) {

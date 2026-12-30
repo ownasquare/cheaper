@@ -155,7 +155,9 @@ Tests, all in CI on Linux:
   `aae67d14`; while it was red, CI skipped the gateway tests.
 - The browser test `tests/e2e/features-tab.spec.js`, which could not be run on the owner's machines, passed at `fe1d0755`,
   after T001 to T005: 30 of 30 (six tests in five projects).
-- Not run when this was written: the planted faults (`reviews/mutations.js`), and the added tests on a Mac.
+- The planted faults (`reviews/mutations.js`) and the added tests on a Mac had not run when this section was written.
+  They ran later, at `960dc9d4`, on a Mac: without a fault 40 tests and 0 red; 23 faults, 0 not killed. Result reported
+  by the coordinating thread, which ran it; the Fable review recorded it and did not read the run's output.
 
 Seen with the real `claude` program (2.1.346, headless, temporary home) and a stand-in model on localhost that answers
 fixed text. This shows what reaches the model and what the shell tool gives back, not what a model would choose.
@@ -225,7 +227,14 @@ repeated from the final commit, and its readback written here.
 `model_switch.py`; the same command lists the 016 commit for `features.py` as its control.
 
 **Planted faults.** All 23 anchors of `reviews/mutations.js` match the source at `c6f778ba` and again after merging
-`653d3941`. The run itself had no recorded result when this was written.
+`653d3941`. The run was made by the coordinating thread at `960dc9d4` (see the max review section above): 23 of 23
+killed. The three faults of T005 belong to pytest, are not in that file and have no recorded run.
+
+**One fix in the plugin (0.5.39): M12 of the max review.** The routing skill said "Three ready-made agents ship in
+`agents/`" although this feature added a fourth, which the skill does not use. It now says "routing agents", and a test
+in `cli/test/script_rule.test.js` holds the sentence and that the script runner is the only agent that is not a routing
+agent. The test's assertions were tried outside the test runner, red before the change and green after it; the test
+itself first runs in CI.
 
 ### Where each success criterion stands
 
