@@ -197,6 +197,47 @@ test('the child variable starts no look and writes nothing', async () => {
   }
 });
 
+test('with the plugin gone nothing new is built, and a loaded set is still looked after', async () => {
+  const w = world();
+  assert.strictEqual((await sync(w)).ran, true);
+  w.rule('shed-rota', ruleText('shed-rota'));
+  put(path.join(w.claude, 'plugins', 'installed_plugins.json'), '{"version":2,"plugins":{}}');
+  const started = [];
+  const start = WATCH.SYNC.start;
+  WATCH.SYNC.start = (command, args) => started.push(args.slice(1));
+  try {
+    later(w, 2 * HOUR);
+    assert.strictEqual(WATCH.afterCommand('status', w.o), true);
+    assert.ok(started[0].includes('--no-build'));
+    const calls = w.calls().length;
+    assert.strictEqual((await WATCH.run(started[0].slice(2), { ...w.o })).why, 'no_plugin');
+    assert.strictEqual(w.calls().length, calls);
+    fs.rmSync(path.join(w.claude, 'cheaper-rules'), { recursive: true, force: true });
+    put(path.join(w.dir, 'watch.json'), JSON.stringify({ noticeAt: 1 }));
+    assert.strictEqual(WATCH.afterCommand('status', w.o), false, 'no loaded set: no look');
+    put(path.join(w.claude, 'plugins', 'installed_plugins.json'), '{"version":2,"plugins":{"adaptive-model-router@cheaper-local":[{}]}}');
+    assert.strictEqual(WATCH.afterCommand('status', w.o), true);
+  } finally {
+    WATCH.SYNC.start = start;
+  }
+});
+
+test('work folders go after 14 days, on a look and after a command; the run list stays', async () => {
+  const w = world(['billing-steps']);
+  w.env.PATH = '/invented';
+  w.o.claude = undefined;
+  const age = (f, days) => { const at = new Date(w.t.now - days * DAY); fs.utimesSync(f, at, at); return f; };
+  const old = age(put(path.join(w.dir, '20260101-aaaaaa', 'source.md'), 'invented\n'), 15);
+  const fresh = age(put(path.join(w.dir, '20260102-bbbbbb', 'source.md'), 'invented\n'), 13);
+  const runs = age(put(path.join(w.dir, 'runs.json'), '[]'), 30);
+  await sync(w);
+  assert.deepStrictEqual([fs.existsSync(path.dirname(old)), fs.existsSync(fresh), fs.existsSync(runs)], [false, true, true]);
+  age(fresh, 15);
+  w.env.CHEAPER_RULE_COMPACT = '0';
+  WATCH.afterCommand('status', w.o);
+  assert.strictEqual(fs.existsSync(fresh), false);
+});
+
 test('files of six other harnesses are reported and never built', async () => {
   const w = world();
   const six = ['.codex/AGENTS.md', '.grok/AGENTS.md', '.pi/AGENTS.md', '.copilot/AGENTS.md', '.gemini/GEMINI.md', '.config/opencode/AGENTS.md']

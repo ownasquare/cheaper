@@ -81,6 +81,32 @@ const chosen = (p) => stored(p) === 'on'
 const allowed = (x, state) => chosen(x.p) || Boolean(state.handBuildAt)
   || Boolean(state.noticeAt && x.now() - state.noticeAt >= DAY);
 
+const switchState = (opts) => (switchOn(context(opts)) ? 'on' : 'off');
+
+// FR-025: work folders hold the user's rule text and go after 14 days, settings backups after 7 (stores.json). The
+// roots are this run's own folders, never the defaults, and a folder goes only when a removal here emptied it.
+function tidy(x) {
+  const stores = require('./stores');
+  const roots = { cheaper: x.p.cheaperDir, claude_config: x.p.claudeDir, hook_state: null };
+  for (const id of ['rule_compact_work', 'rule_compact_backups']) {
+    for (const file of stores.prune(id, x.now(), { roots, env: x.p.env }).removed) {
+      const dir = path.dirname(file);
+      if (dir !== x.dir) try { fs.rmdirSync(dir); } catch { /* holds other files */ }
+    }
+  }
+}
+
+// The plugin was here and is switched off or uninstalled (spec, edge cases): nothing new is built. A machine that
+// never had it, or whose plugin registry cannot be read, is not taken for one.
+function pluginGone(x) {
+  const { PLUGIN_ID } = require('./paths');
+  const settings = readJson(path.join(x.p.claudeDir, 'settings.json'), null);
+  if (((settings && settings.enabledPlugins) || {})[PLUGIN_ID] === false) return true;
+  const registry = readJson(path.join(x.p.claudeDir, 'plugins', 'installed_plugins.json'), null);
+  if (!registry || !registry.plugins || (registry.plugins[PLUGIN_ID] || []).length) return false;
+  return Boolean(manifestOf(x.p) || readState(x).noticeAt); // only the plugin's hook gives a notice or an install
+}
+
 /** T007 calls this when the first notice has been shown to the user. */
 function noteNotice(opts) {
   const x = context(opts);
@@ -283,6 +309,7 @@ async function sync(opts) {
   const x = context(opts);
   const no = (why, extra) => ({ ran: false, why, built: [], files: [], ...extra });
   if (isChild(x.p)) return no('child');
+  tidy(x);
   const RC = require('./rule_compact');
   // Spec, "by hand": an entry removed from the settings restores the rest and stores `off`.
   if (manifestOf(x.p)) {
@@ -306,6 +333,7 @@ async function sync(opts) {
     writeState(x, state);
     // FR-020: on Windows nothing is built, so no token is spent on a copy that install would refuse.
     if (x.p.platform === 'win32') return no('windows', { files });
+    if (x.o.noBuild) return no('no_plugin', { files }); // the loaded set was kept right above
     if (!allowed(x, state)) return no(state.noticeAt ? 'first_day' : 'no_notice', { files });
     const list = sources(x, state).filter((s) => !s.reason);
     const tokens = list.reduce((n, s) => n + estTokens(s.chars), 0);
@@ -339,6 +367,9 @@ function afterCommand(command, opts) {
   const x = context(opts);
   // Never after `uninstall`: it must not build again, or bring back the folder a purge removed.
   if (command === 'rules' || command === 'uninstall' || isChild(x.p)) return false;
+  tidy(x); // switched off with nothing loaded, no look ever starts
+  const gone = pluginGone(x);
+  if (gone && !manifestOf(x.p)) return false;
   const off = stored(x.p) === 'off' && Boolean(manifestOf(x.p));
   if (!off) {
     if (!switchOn(x)) return false;
@@ -346,7 +377,8 @@ function afterCommand(command, opts) {
     if (!allowed(x, state) || x.now() - state.lookAt < HOUR) return false;
   }
   const bin = path.join(__dirname, '..', 'bin', 'cheaper.js');
-  SYNC.start(process.execPath, [bin, 'rules', 'compact', 'sync', '--auto', '--project', x.p.root], { ...x.p.env, CHEAPER_QUIET: '1' });
+  const args = [bin, 'rules', 'compact', 'sync', '--auto', ...(gone ? ['--no-build'] : []), '--project', x.p.root];
+  SYNC.start(process.execPath, args, { ...x.p.env, CHEAPER_QUIET: '1' });
   return true;
 }
 
@@ -434,6 +466,7 @@ function parse(args, o) {
     if (a === '--auto') o.auto = true;
     else if (a === '--noticed') o.noticed = true; // the plugin hook showed the first notice
     else if (a === '--dry-run') o.dryRun = true;
+    else if (a === '--no-build') o.noBuild = true; // the plugin is gone: keep the loaded set right, build nothing
     else if (valued[a]) {
       const v = args[++i];
       if (!v || v.startsWith('--')) return null;
@@ -478,4 +511,4 @@ function alongside(argv, opts) {
   return run(['sync', ...flags, ...(at < 0 ? [] : ['--project', argv[at + 1]])], opts);
 }
 
-module.exports = { run, alongside, sync, build, skip, afterCommand, noteNotice, report, SYNC };
+module.exports = { run, alongside, sync, build, skip, afterCommand, noteNotice, report, switchState, SYNC };

@@ -261,6 +261,7 @@ function status(opts) {
   return {
     basis: loaded ? 'measured in the newest session' : 'on disk, not what loaded',
     session: loaded ? loaded.session : null, root: p.root, files,
+    switch: require('./rule_watch').switchState(o),
     loadedBytes: loaded ? total : null, listedBytes: total,
     swappableBytes: sum(files.filter((f) => f.swappable)),
     swapped: { files: swapped, sourceBytes: source, copyBytes: copies },
@@ -1000,7 +1001,7 @@ async function checkedInstall(p, o, m, item, marker) {
 const pct = (x) => (x === null ? 'none' : `${(x * 100).toFixed(1)}%`);
 
 function renderStatus(s) {
-  const out = ['', '  ' + c.bold('Rule compaction'), '  ' + c.dim('project  ' + s.root), '  ' + c.dim('sizes    ' + s.basis
+  const out = ['', '  ' + c.bold('Rule compaction'), '  ' + c.dim('switch   ' + s.switch), '  ' + c.dim('project  ' + s.root), '  ' + c.dim('sizes    ' + s.basis
     + (s.session ? ' (' + s.session + ')' : ''))];
   for (const f of s.files) {
     out.push(`    ${f.path}  ${f.bytes} bytes (measured), ~${f.tokens} tokens (estimated)`

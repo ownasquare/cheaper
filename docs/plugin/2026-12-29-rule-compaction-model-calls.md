@@ -113,3 +113,13 @@ Tests: the last four cases of `cli/test/rule_watch.test.js`. Blind spots: `specs
 `build` and the automatic run ask `preflight()` of `rule_compact.js` first: the refusals that do not depend on the file
 (platform, config folder, symlinks, the settings file, hooks switched off, the record, the kill switch, the feature
 store). If one applies, no model call is made. Test: `rule_watch.test.js`, "nothing is paid for".
+
+## Old work folders, the switch in `status`, a removed plugin (2026-12-30)
+
+- A look, and every `cheaper` command but `rules` and `uninstall`, prunes the two temporary stores of
+  `stores.json`: work folders after 14 days (per file; an emptied folder goes) and settings backups after 7 days,
+  the newest of each kept. `runs.json`, `watch.json` and the lock are their own stores and stay.
+- `cheaper rules compact status` prints `switch   on|off`, by the guard's rule.
+- When the plugin was here and is gone (switched off in the settings, or missing from the plugin registry while a
+  set or a shown notice proves it was here), the look after a command runs with `--no-build`: it still restores,
+  drops and repairs a loaded set, and builds nothing. With no loaded set it is not started. `build` by hand works.

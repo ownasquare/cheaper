@@ -116,6 +116,8 @@ test('the ratios of the spec table: a third of what can be swapped, 48% of the w
   assert.strictEqual(s.targetMissed, false);
   w.session('s', [inst([[place, 'a'.repeat(90000)]])]);
   assert.strictEqual(RC.status(w.opts).targetMissed, true);
+  assert.strictEqual(RC.status(w.opts).switch, 'on');
+  assert.strictEqual(RC.status({ ...w.opts, env: { CHEAPER_RULE_COMPACT: '0' } }).switch, 'off');
   const said = spawnSync(process.execPath, [BIN, 'rules', 'compact'], { cwd: w.root, encoding: 'utf8', env: { PATH: process.env.PATH, HOME: w.dir, CLAUDE_CONFIG_DIR: w.claude } });
   assert.ok(strip(said.stdout).includes('target missed'), said.stdout);
 });
