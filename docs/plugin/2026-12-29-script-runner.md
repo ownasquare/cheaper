@@ -59,3 +59,22 @@ changes.
 
 Not run yet. Tests (spec task T006), the check that the decide path is untouched (T007), the live proof (T008), the
 install (T009), the desktop app (T010) and the npm release (T011, needs the owner) are open.
+
+## Results (2026-12-30), at `c273741d`
+
+- **Gateway tests:** 485 passed, 0 failed (9 files, remote run).
+- **CLI tests:** 444 of 445 passed (23 files). The one failure is `cli/test/rule_guard.test.js`, "the switch: one table
+  for the two features": it asserts `DEFAULT === false` ("off until T008" of spec 014), which commit `a2453be8`
+  changed to `true`. This feature touched neither that test nor `rule_guard.js`. No baseline run was made.
+- **Browser test** `tests/e2e/features-tab.spec.js`: **not run**. The remote machine's gateway Python lacks `uvicorn`;
+  on this Mac heavy-run found no free slot (exit 75).
+- **Decide path (T007):** the feature's commits change no line of `app.py`, `router.py` or `model_switch.py`
+  (`features.py` is listed by the same diff command, as the control).
+- **Installed on the owner's Mac (T009):** `cheaper install cli gateway plugin` from `c273741d`; plugin 0.5.26;
+  `cheaper doctor` 0 failing, 2 warnings. The active Quality profile held the switch off (source `default`); it was set
+  on through `PUT /api/v1/features/script_runner` and read back as `on`, source `override`. To undo: turn it off in the
+  Features tab. The installed hook gave the line once at session start and not at the next prompt, and a running
+  session then received it at its next prompt.
+- **Not done or not verified:** screenshots of the row; a live hand-off with its tier and start-up tokens (T008);
+  the desktop app (T010); npm publish (T011, waits on the owner: no npm login or `NPM_TOKEN`); the max, Fable and
+  Warrior reviews (weekly usage limit at 99%).
