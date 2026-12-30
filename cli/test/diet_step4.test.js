@@ -248,11 +248,25 @@ test('G4: keep works through another path to the same project', () => {
   assert.deepEqual(M.loadRecord(M.resolvePaths(p.o)).projects[p.dir].keep, ['tide-tables']);
 });
 
-test('G4: status in a renamed project shows Cheaper\'s own entry as its own', () => {
-  const { p } = applied();
-  fs.renameSync(p.dir, p.dir + '-renamed');
-  const row = M.status(at(p, p.dir + '-renamed')).servers.find((s) => s.name === PT);
-  assert.equal(row.excluded, true, row.verdict);
+test('G4: status in a renamed project shows Cheaper\'s own entries as its own', () => {
+  const { p } = appliedBoth();
+  const moved = p.dir + '-renamed';
+  fs.renameSync(p.dir, moved);
+  const server = M.status(at(p, moved)).servers.find((s) => s.name === PT);
+  assert.equal(server.excluded, true, server.verdict);
+  const rule = rules.status(at(p, moved)).rules.find((x) => x.name === 'billing-steps');
+  assert.equal(rule.excluded, true, rule.verdict);
+});
+
+test('G4: an entry the user deleted in a renamed project is not added again', () => {
+  const { r, p } = applied();
+  const q = project(r, 'depot');
+  fs.rmSync(q.dir, { recursive: true });
+  fs.renameSync(p.dir, q.dir);
+  fs.writeFileSync(q.file, '{}\n');
+  M.sync(q.o);
+  assert.deepEqual(off(q.file), []);
+  assert.deepEqual(M.loadRecord(M.resolvePaths(q.o)).projects[q.dir].declined, [PT]);
 });
 
 test('G5: a renamed project is still restored when a new folder took its old path', () => {
@@ -507,16 +521,17 @@ test('M1: a size is the names and instructions of one session, each counted once
 });
 
 test('M3: an agent file names its servers in every form a list can take', () => {
-  const r = R.rig({ servers: [PT, 'tide-tables', 'lamp-post'] });
+  const names = [PT, 'tide-tables', 'lamp-post', 'dock #4'];
+  const r = R.rig({ servers: names });
   r.put(path.join(r.claudeDir, 'settings.json'), { enabledPlugins: { 'kit@shelf': true } });
   const p = r.project();
-  p.sessions(10, [R.had(PT, 'tide-tables', 'lamp-post'), R.instructions('plugin:kit:star-chart'), R.prose('hello')]);
+  p.sessions(10, [R.had(...names), R.instructions('plugin:kit:star-chart'), R.prose('hello')]);
   assert.equal(R.verdicts(M.sync(p.o))[PT], 'candidate');
-  r.put(path.join(r.claudeDir, 'agents', 'a.md'), ['---', 'name: a', 'mcpServers:', '  - ' + PT + ' # our depot', '  - "tide-tables"',
-    '  - lamp-post:', '      type: stdio', '  - plugin:kit:star-chart', '---', 'body', ''].join('\r\n'));
+  r.put(path.join(r.claudeDir, 'agents', 'a.md'), ['---', 'name: a', 'mcpServers:', '  - ' + PT + ' # our depot', '  - "tide-tables" # ours',
+    '  - lamp-post:', '      type: stdio', '  - "dock #4"', '  - plugin:kit:star-chart', '---', 'body', ''].join('\r\n'));
   const v = R.verdicts(M.sync(p.o));
   assert.deepEqual(Object.keys(v).filter((n) => v[n] !== 'named in your settings'), []);
-  assert.equal(Object.keys(v).length, 4);
+  assert.equal(Object.keys(v).length, 5);
 });
 
 for (const [name, mod] of DIETS) {

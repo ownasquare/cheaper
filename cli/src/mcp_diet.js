@@ -305,14 +305,14 @@ function markdown(dir, out, seen) {
 }
 
 // The server names an agent lists under `mcpServers:` in its frontmatter (`- name`, `- name: {…}` or `[a, b]`; a name may
-// hold colons, as `plugin:<plugin>:<server>` does).
+// hold colons, as `plugin:<plugin>:<server>` does). A comment after a name may stay: its ` #` becomes `__`, which ends it.
 function agentServers(text) {
   const head = /^---\n([\s\S]*?)\n---/.exec(text.replace(/\r\n/g, '\n'));
   const block = head && /^mcpServers:(.*)((?:\n[ \t-].*)*)/m.exec(head[1]);
   if (!block) return [];
   const inline = block[1].replace(/[[\]]/g, '').split(',');
   const items = [...block[2].matchAll(/^[ \t]*-[ \t]+(.+?)(?::(?=\s|$).*)?$/gm)].map((m) => m[1]);
-  return [...inline, ...items].map((x) => x.replace(/\s#.*$/, '').trim().replace(/^["']|["']$/g, '')).filter(Boolean);
+  return [...inline, ...items].map((x) => x.trim().replace(/^["']|["']$/g, '')).filter(Boolean);
 }
 
 // Every text that can name a server's prefix on purpose: allow and ask rules, hook matchers, CLAUDE.md, agents,
