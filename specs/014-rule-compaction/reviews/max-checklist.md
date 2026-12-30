@@ -52,4 +52,26 @@
 
 ## Findings, ranked
 
-(none yet)
+(none confirmed yet)
+
+## Candidates from reading, not yet probed
+
+Saved so that a cut-off loses nothing. Each one is confirmed, corrected or dropped by a probe before it moves up.
+
+- K1 `rule_compact.js:969-971`: `off` typed during the self-check of a by-hand build is overwritten with `on`.
+- K2 `rule_compact.js:162-170`, `rule_guard.js:275`: an exclusion that matches the copy's place but not the original.
+- K3 `rule_watch.js:289-290,355`: a build that can never be installed is paid for again every 24 hours.
+- K4 `rule_compact.js:449-482`: a foreign file in the places folder is found only after the tokens are spent.
+- K5 `uninstall.js:276-300`, `rule_watch.js:277-315`: a full uninstall does not stop a run that is in a model call.
+- K6 `rule_compact.js:570-587,598-606,786`: a first install that stops before the settings write is read as removed by hand.
+- K7 `rule_watch.js:186-206`: the same stop in a later install leaves a file recorded as installed, never finished.
+- K8 `rule_guard.js:280-303`: an edit made in a copy is overwritten at the next session start and nobody is told.
+- K9 `rule_ledger.js:90,237,271`: a changed first part of a two-dot file name is neither lost nor invented.
+- K10 `rule_watch.js:243-247`: what the automatic calls inherit when the user's session talks to another host.
+- K11 `rule_compact.js:685-692`: the one-day line left by `off` has no sweeper.
+- K12 `rule_watch.js:67`: `off` is accepted from a store that cannot be used, against FR-002.
+- K13 `diet_core.js:317-333`: a settings file with inline arrays is not byte-identical after uninstall (SC-008).
+- K14 `rule_compact.js:655-683`: an unreadable record leaves no command that restores the originals.
+- K15 `thrift.js:373-449`: the first notice in a session nobody watches starts the 24 hours.
+- K16 to K22 (low): `skip` has no undo; `GLOB` misses some characters; one marketplace name; `node` on PATH; a source
+  that becomes unswappable after install; an orphan place; `unstored` not reported by `uninstall rule-compact`.
