@@ -10,6 +10,8 @@ is `cheaper@0.4.2`.
 ## Unreleased
 
 ### Fixed
+- **Rule compaction:** `cheaper uninstall cli` now restores your original rules before it removes the command, and keeps
+  the command if that fails. Before, the originals stayed left out with no command to bring them back.
 - **Rule diet and MCP diet** (both still off by default), from their first code review: a moved or unmounted project no
   longer loses its undo record, a restore made during the first scan is no longer undone, servers named by hooks and
   agents are no longer switched off, `keep` refuses a name that means nothing, and history that cannot be read no longer

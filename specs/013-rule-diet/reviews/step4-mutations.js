@@ -120,6 +120,7 @@ const LIST = [
   ['T014 copy on record', RULE, "    if (x.copy) { a.copies = Object.assign({}, a.copies, { [x.name]: x.value }); return; }\n", "", /^T014: a rule with a copy is excluded at both paths/, T14],
   ['T014 subfolder', RULE, "...`${name}.md`.split('/')", "`${name}.md`.replace(/\\//g, '-')", /^T014: a rule in a subfolder/, T14],
   ['T014 both ends', RULE, "path.join(p.rulesDir, 'cheaper-compact', 'rules', ...", "path.join(p.rulesDir, 'cheaper-compact', ...", /^T014: both ends/, T14],
+  ['cli takes compaction back', UN, "      keys.push('rule-compact');\n", "", /^uninstall cli restores/, 'cli/test/uninstall_cli_compact.test.js'],
   // lines that no test held
   ['status worktree, rules', RULE, "    p.folders = new Set(folders(p));\n", "", /status counts a removed worktree: rule diet/],
   ['status worktree, MCP', MCP, "    p.folders = new Set(folders(p));\n", "", /status counts a removed worktree: MCP diet/],

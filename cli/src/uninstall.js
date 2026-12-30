@@ -357,6 +357,15 @@ function uninstall({ components, purge } = {}) {
     }
   }
 
+  // Rule compaction likewise (014 FR-018a): without the CLI nothing could take its set back. The plugin is not needed
+  // for that, so `uninstall plugin` leaves it loaded.
+  if (keys.includes('cli') && !keys.includes('rule-compact')) {
+    const claudeDir = require('./diet_core').basePaths({}).claudeDir;
+    if (fs.existsSync(path.join(claudeDir, 'cheaper-rules', 'manifest.json'))) {
+      keys.push('rule-compact');
+    }
+  }
+
   // Set to disable()'s own failure text the moment a deregistration row comes back
   // ok:false. --purge already refuses outright in that state (below); the ORDINARY
   // `cheaper uninstall` used to print the red ✗ and then delete ~/.cheaper/gateway and
