@@ -366,6 +366,7 @@ async function sync(opts) {
   if (isChild(x.p)) return no('child');
   tidy(x);
   const RC = require('./rule_compact');
+  RC.sweep(rcOptions(x));
   // A record that was deleted or damaged by hand: everything comes back from the second list, as for a removed entry.
   if (RC.lost(rcOptions(x))) {
     if (x.o.auto && x.now() - readState(x).lookAt < HOUR) return no('looked');
@@ -437,6 +438,7 @@ function afterCommand(command, opts) {
   // Never after `uninstall`: it must not build again, or bring back the folder a purge removed.
   if (command === 'rules' || command === 'uninstall' || isChild(x.p)) return false;
   tidy(x); // switched off with nothing loaded, no look ever starts
+  require('./rule_compact').sweep(rcOptions(x));
   const gone = pluginGone(x);
   const lost = require('./rule_compact').lost(rcOptions(x));
   if (gone && !manifestOf(x.p) && !lost) return false;

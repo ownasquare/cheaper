@@ -87,7 +87,7 @@ function literals(text) {
   };
   take(/`([^`\n]+)`/g, 'code', (m, g) => g[0]);
   take(/\bhttps?:\/\/[^\s)>\]"']+/g, 'url', (m) => m.replace(/[.,;:]+$/, ''));
-  take(/(?:~|\.{1,2})?\/?(?:[A-Za-z0-9_.@-]+\/)+[A-Za-z0-9_.@-]*|(?<![A-Za-z0-9_])[A-Za-z0-9_-]+\.(?:md|js|json|py|sh|toml|yaml|yml|txt|csv|env)\b|(?<![\w.])\/[A-Za-z0-9_.-]{2,}/g,
+  take(/(?:~|\.{1,2})?\/?(?:[A-Za-z0-9_.@-]+\/)+[A-Za-z0-9_.@-]*|(?<![\w.-])\.env(?:\.[A-Za-z0-9_-]+)*|(?<![A-Za-z0-9_])[A-Za-z0-9_-]+(?:\.[A-Za-z0-9_-]+)*\.(?:md|js|mjs|cjs|jsx|ts|tsx|json|py|sh|toml|yaml|yml|txt|csv|env)(?:\.(?:backup|bak|example|local|dev|prod))*\b|(?<![\w.])\/[A-Za-z0-9_.-]{2,}/g,
     'path', (m) => m.replace(/\.+$/, ''));
   take(/(?<=^|[\s(])--?[A-Za-z][\w-]*/g, 'flag');
   take(DATE_RE, 'date');

@@ -59,3 +59,9 @@ command), `url_` and `path_invented` codes, and the `@` import half of `linked_l
 
 The path reader takes `test.js` out of `*.test.js`. A path is now also held when the same reading of the source (for
 invented) or of the copy range (for lost) yields it, so a line that stands unchanged raises no path finding.
+
+## File names with more than one dot (max review M14, 2026-12-30)
+
+A file name is now read whole: `app.config.js`, `shed.toml.backup`, `.env.dev`, and `.ts`, `.tsx`, `.jsx`, `.mjs`,
+`.cjs` names. Before, two different names could read as the same last part and a changed one passed. A name cut from a
+glob (`*.test.js`) is still neither lost nor invented. Test: `rule_ledger.test.js`.

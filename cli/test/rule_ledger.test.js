@@ -267,3 +267,21 @@ test('a path cut from a glob is neither lost nor invented; an invented glob stil
   assert.deepStrictEqual(codes(`${prose}\n`, `Full: /invented/shed.md\n${prose}\n`, one), []);
   assert.deepStrictEqual(codes('Check the beds.\n', 'Full: /invented/shed.md\nCheck the beds/*.test.js.\n', one), ['path_invented']);
 });
+
+test('a changed file name with two dots, a suffix or a leading dot is found', () => {
+  for (const [was, now] of [['app.config.js', 'web.config.js'], ['billing.test.js', 'gateway.test.js'],
+    ['shed.toml.backup', 'shed.toml'], ['.env.dev', '.env.prod'], ['worker.ts', 'server.ts']]) {
+    const source = `Check ${was} before watering.\n`;
+    const copy = `Full: /invented/shed.md\nCheck ${now} before watering.\n`;
+    const found = L.check({
+      source, copy, ledger: { source: { sha: L.sha(source) }, copy: { sha: L.sha(copy) },
+        entries: [{ from: 1, to: 1, how: 'compacted', at: [2, 2] }], wordForWord: [] },
+    }).findings.map((f) => f.code);
+    assert.ok(found.includes('path_lost'), `${was} -> ${now}: ${found}`);
+    const same = `Full: /invented/shed.md\n${source}`;
+    assert.deepStrictEqual(L.check({
+      source, copy: same, ledger: { source: { sha: L.sha(source) }, copy: { sha: L.sha(same) },
+        entries: [{ from: 1, to: 1, how: 'compacted', at: [2, 2] }], wordForWord: [] },
+    }).findings, [], was);
+  }
+});

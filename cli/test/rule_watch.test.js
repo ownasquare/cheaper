@@ -547,3 +547,18 @@ test('a profile switched on during a later build leaves the installed set (FR-00
   assert.strictEqual(w.installed().length, 2, 'the set stays');
   assert.strictEqual(w.stored(), undefined);
 });
+
+test('the line off leaves goes after a day by a look or a command (FR-018)', async () => {
+  for (const by of ['look', 'command']) {
+    const w = world();
+    await sync(w);
+    require('../src/rule_compact').off({ ...w.o, env: w.env });
+    const note = path.join(w.claude, 'rules', 'cheaper-compact', 'cheaper-restored-note.md');
+    assert.ok(fs.existsSync(note), by);
+    const old = new Date(w.t.now - 2 * DAY);
+    fs.utimesSync(note, old, old);
+    if (by === 'look') await sync(w);
+    else WATCH.afterCommand('status', w.o);
+    assert.strictEqual(fs.existsSync(note), false, by);
+  }
+});

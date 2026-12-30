@@ -214,12 +214,10 @@ FR-001 to FR-028 are built, or open with the slice named; each named test red wi
 
 ## Open after the max review (2026-12-30)
 
-Fixed, with tests written and not yet run: M1 to M9, M11, M13 and M20. Still open ([findings](reviews/max-checklist.md)):
+Fixed, with tests written and not yet run: M1 to M9, M11, M13, M14, M15 and M20. Still open ([findings](reviews/max-checklist.md)):
 
 - **M10** an edit made in a copy is lost without a word. Not built yet.
 - **M12** a requirement marked as background rests on one reviewer answer. Not built yet.
-- **M14** a changed file name with two dots is not found. Not built yet.
-- **M15** the line `off` leaves for a day stays until the next `off`, restore or install. Not built yet.
 - **M17** small ones (settings with arrays on one line do not come back byte for byte; a source that gains an import; `skip` cannot be undone; a second marketplace name). Not built yet.
 - **M18** documents that lag. Not done yet.
 - **M19** tests named there that are still missing. Not done yet.
