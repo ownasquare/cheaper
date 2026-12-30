@@ -54,7 +54,7 @@ if (!argv.includes('--json-schema')) {
       }
     } else {
       const list = (n) => JSON.parse(new RegExp('## File ' + n + ': entries\\\\n\\\\n(.*)').exec(input)[1]);
-      const answer = (e, verdict) => ({ from: e.from, to: e.to, verdict, quote: 'day 3' });
+      const answer = (e, verdict) => ({ from: e.from, to: e.to, verdict, quote: 'invoice day 3' });
       const planted = list(1).map((e) => answer(e, [3, 7, 12, 16, 18].includes(e.from) ? 'changed' : 'same'));
       let judgements = list(2).map((e) => answer(e, e.how === 'moved' ? 'background' : 'same'));
       if (ctl.refuse && input.includes('# ' + ctl.refuse)) judgements = judgements.map((j) => (j.from === 1 ? { ...j, verdict: 'weaker' } : j));

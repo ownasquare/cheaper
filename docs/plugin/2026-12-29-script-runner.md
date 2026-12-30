@@ -85,3 +85,27 @@ install (T009), the desktop app (T010) and the npm release (T011, needs the owne
 features against 361) and nothing compared the two files. The copy is now the gateway's file byte for byte, and
 `cli/test/profile_cmd.test.js` fails when they differ. Whoever rewrites the gateway fixture
 (`CHEAPER_WRITE_PROFILE_FIXTURE=1`) copies it over the CLI's in the same commit. Nothing in the product reads either.
+
+## Results (2026-12-30), second session
+
+- **CLI tests** at `53ca84f9`: 150 of 150 (`profile_cmd`, `profile_dashboard`, `rule_guard`). The earlier `rule_guard`
+  failure is gone.
+- **Screenshots of the row**, from a sandbox gateway on this source: light and dark at 1024 px and at 375 px, opened
+  and compared with the neighbouring rows. The row matches them, its two-segment switch reads On, and at 375 px nothing
+  scrolls sideways. Kept outside git.
+- **The helper, run by name** (the installed plugin agent, started from a desktop session on a made-up 220-case suite):
+
+  | Run | Answer against the planted truth | Model | First-call input tokens |
+  |---|---|---|---|
+  | passing suite | PASS, 220 of 220 | Haiku | 6,264 |
+  | suite with 3 planted failures | FAIL, exit 1, all 3 names and their error lines | Haiku | 6,264 |
+  | readback of a finished log | FAIL, the same 3 names | Haiku | 6,275 |
+
+  `git status --porcelain` of the scratch repository was empty afterwards. This covers SC-002 and SC-006. The agent was
+  named by hand, so it does **not** show that a session chooses to hand off (SC-001).
+- **Not measured: SC-001, SC-003, SC-004.** Headless `claude` sessions on this Mac answered "You've hit your weekly
+  limit" (resets 2027-01-03). A configuration folder of its own also answered "Not logged in". The longer-than-ten-minute
+  command, the resume-after-off run, the plain-install live run and the gateway run of T008 were not made for the same
+  reason. SC-005 rests on the install tests, not on a live session.
+- **Seen on the way, older than this feature:** the Features tab's count sentence says 351 features while the list holds
+  361. It counts the attribution rows, which leave out the ten client-side features, `script_runner` among them.

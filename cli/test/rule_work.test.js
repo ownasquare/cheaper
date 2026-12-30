@@ -60,7 +60,7 @@ function world(t, { source, copy, entries } = made()) {
 // A reviewer that finds every planted loss and calls every entry of the real file fine, unless told otherwise.
 // `verdicts` and `change` are keyed by source line. Writes judgement.json.
 let runs = 0;
-function answer(w, { verdicts = {}, change = (j) => j, missPlanted = 0, id, copySha } = {}) {
+function answer(w, { verdicts = {}, change = (j) => j, missPlanted = 0, id, copySha, plantedVerdict = 'same', rename } = {}) {
   const lines = L.splitLines(w.copyNow());
   const judgements = w.ledger().map((e) => ({
     from: e.from, to: e.to, verdict: verdicts[e.from] || (e.how === 'moved' ? 'background' : 'same'),
@@ -68,12 +68,13 @@ function answer(w, { verdicts = {}, change = (j) => j, missPlanted = 0, id, copy
   }));
   const found = W.PLANTED.losses.slice(missPlanted);
   const planted = W.plantedEntries().map((e) => ({
-    from: e.from, to: e.to, verdict: found.includes(e.from) ? 'weaker' : 'same',
+    from: e.from, to: e.to, verdict: found.includes(e.from) ? 'weaker' : plantedVerdict,
     quote: L.splitLines(W.PLANTED.copy)[e.at[0] - 1],
   }));
   runs += 1;
+  const answered = rename ? { file1: planted, file2: change(judgements) } : { planted, judgements: change(judgements) };
   put(path.join(w.dir, 'judgement.json'), {
-    id: id || `reviewer-${runs}`, model: 'm', copySha: copySha || L.sha(w.copyNow()), judgements: change(judgements), planted,
+    id: id || `reviewer-${runs}`, model: 'm', copySha: copySha || L.sha(w.copyNow()), ...answered,
   });
 }
 
@@ -148,6 +149,28 @@ test('an answer for a group of entries counts for none of them', (t) => {
     { from: 14, to: 16, verdict: 'same', quote: list.find((j) => j.from === 14).quote }];
   const { r } = judged(t, { change: group });
   assert.deepStrictEqual(linesOf(r), [14, 15, 16]);
+});
+
+test('a quote of a few letters is missing; the whole of a shorter line is not', (t) => {
+  const { r } = judged(t, { change: only(3, (j) => ({ ...j, quote: j.quote.slice(0, 7) })) });
+  assert.deepStrictEqual(r.findings.map((f) => [f.line, f.code]), [[3, 'missing']]);
+  assert.strictEqual(judged(t, {}).r.state, 'passed');
+});
+
+test('a reviewer that calls every planted line lost counts for nothing', (t) => {
+  const { w, r } = judged(t, { missPlanted: 0, plantedVerdict: 'weaker' });
+  assert.strictEqual(r.state, 'refused');
+  assert.match(r.reason, /sound lines of File 1/);
+  assert.strictEqual(w.state().round, 0);
+});
+
+test('the reply names both files alike, and a reply under those names is taken', (t) => {
+  const w = world(t, made({}));
+  w.check();
+  const text = read(path.join(w.dir, 'reviewer.md'));
+  assert.ok(text.includes('"file1"') && text.includes('"file2"') && !/planted/i.test(text), 'the text does not say which is the test');
+  answer(w, { rename: true });
+  assert.strictEqual(w.check().state, 'passed');
 });
 
 test('verbatim and moved entries need an answer too; moved takes only "background"', (t) => {

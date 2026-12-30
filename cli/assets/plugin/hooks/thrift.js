@@ -349,7 +349,9 @@ function swappableRules() {
       walked.add(real);
       for (const f of fs.readdirSync(dir)) {
         const full = path.join(dir, f);
-        if (fs.statSync(full).isDirectory()) { if (f !== 'cheaper-compact') walk(full); } else if (f.endsWith('.md')) files.push(full);
+        try { // a link that points nowhere costs only itself
+          if (fs.statSync(full).isDirectory()) { if (f !== 'cheaper-compact') walk(full); } else if (f.endsWith('.md')) files.push(full);
+        } catch { /* gone */ }
       }
     } catch { /* none */ }
   };
@@ -881,8 +883,10 @@ function alwaysLoadedMemory(cwd) {
       walked.add(real);
       for (const f of fs.readdirSync(dir)) {
         const full = path.join(dir, f);
-        if (f.endsWith('.md')) files.push(full);
-        else if (fs.statSync(full).isDirectory()) rulesIn(full);
+        try {
+          if (f.endsWith('.md')) files.push(full);
+          else if (fs.statSync(full).isDirectory()) rulesIn(full);
+        } catch { /* a link that points nowhere */ }
       }
     } catch { /* none */ }
   };
