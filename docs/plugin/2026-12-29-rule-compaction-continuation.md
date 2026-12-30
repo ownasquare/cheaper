@@ -29,3 +29,25 @@ Scoring is `compare --answers` (`cli/src/rule_compact.js`).
   originals and the copies, and that the scoring names a lost one. It shows nothing about what a model answers.
 - Run of the test: 3 of 3 passed (heavy-run). Planted fault: the line "Refunds final unless manager reverses." removed
   from `billing-steps.copy.md`, 1 of 3 red; file restored.
+
+## Real-model attempt (2026-12-29, after `79b641ea`)
+
+- **Blocked: SC-005, SC-006 and SC-007 stay `unverified`.** The user's `claude` 2.1.346 answered the first writer
+  call with HTTP 429, "You've hit your weekly limit" (reset shown: Jan 3 2027, 3pm America/Los_Angeles), for the
+  `opus` alias (`claude-opus-5-5`) and again for `sonnet` (`claude-sonnet-5-5`). 0 tokens. No compaction ratio, loss,
+  planted-loss count or reply format was measured.
+- Seen with the real program: `rule_work.prepare` and `rule_writer.build` run with every folder temporary and the
+  existing login (`apiKeySource` none), and the limit reply ends as `unavailable` with 0 tokens. The real
+  `settings.json` size and time were the same before and after, and no real work folder was made.
+- A throwaway `CLAUDE_CONFIG_DIR` is still not logged in, so the by-hand steps above cannot run without settings
+  changes in the real folder.
+
+## Re-running the build after the reset (SC-005)
+
+A scratch script, outside the repository: copy the six fixture rules to `<temp>/config/rules/`; call
+`prepare({root, configDir, projectDir, sourcePath})` with all four temporary; set the script's own `HOME` to a temp
+folder; call `build(dir, {program, env, cwd, configDir, over})` with `env` the untouched environment (real `HOME`, for
+the login), `cwd` an empty folder and `over` holding the 2,000,000 token total. Point `program` at a wrapper that tees
+the program's output to a file: `build` keeps neither the usage split nor the reply. Count planted losses from each
+`judgement*.json` (source lines 3, 7, 12, 16, 18), and count a reviewer's verdicts apart from the program's `missing`.
+Line 1 of a copy holds the source path, so a long temp path raises the ratio; report it with and without that line.
