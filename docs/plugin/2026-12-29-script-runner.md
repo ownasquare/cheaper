@@ -214,10 +214,11 @@ session.
 the max review in it): 2,598 CLI tests, 2,597 passed, 1 skipped, 0 failed; 15,962 gateway tests passed; 1,094 browser
 tests passed, the 30 of `features-tab.spec.js` among them. The 25 tests of `script_rule.test.js`,
 `script_rule_hook.test.js`, `script_rule_install.test.js` and of the text exception all passed. The gateway step prints
-no file names, so `test_script_runner_feature.py` is covered by the step as a whole. Since `0fc5f643`, CI on `dev` is red
-on one test of spec 014 ("another address or key for claude: an automatic run makes no call and says why"); while it is
-red CI skips the gateway tests and the browser suite. The same 25 tests passed at `c6f778ba` (plugin 0.5.36), in such a
-run.
+no file names, so `test_script_runner_feature.py` is covered by the step as a whole. From `41ebfd36` on, CI on `dev` is
+red on tests of spec 014, one at first ("another address or key for claude: an automatic run makes no call and says
+why") and five at `96b0beba`; while it is red CI skips the gateway tests and the browser suite. The same 25 tests passed
+at `c6f778ba` (plugin 0.5.36), in such a run. At `017172aa` (plugin 0.5.39) the same five tests of spec 014 fail and no
+other.
 
 **The installed copy is older than the fixes (F1).** `claude plugin list` on the Mac of T009, 2026-12-30: plugin 0.5.26,
 enabled; the source was 0.5.36. Everything under "Max review of the build" above is in the source only. T009 has to be
@@ -233,8 +234,8 @@ killed. The three faults of T005 belong to pytest, are not in that file and have
 **One fix in the plugin (0.5.39): M12 of the max review.** The routing skill said "Three ready-made agents ship in
 `agents/`" although this feature added a fourth, which the skill does not use. It now says "routing agents", and a test
 in `cli/test/script_rule.test.js` holds the sentence and that the script runner is the only agent that is not a routing
-agent. The test's assertions were tried outside the test runner, red before the change and green after it; the test
-itself first runs in CI.
+agent. The test's assertions were tried outside the test runner, red before the change and green after it. In CI at
+`017172aa` the new test passed, and so did the two tests of the plugin's version and content manifest.
 
 ### Where each success criterion stands
 
