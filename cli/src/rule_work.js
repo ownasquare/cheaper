@@ -14,7 +14,7 @@ const crypto = require('crypto');
 const L = require('./rule_ledger');
 
 const HEADER_START = 'Full wording, history and examples: ';
-const header = (file) => `${HEADER_START}${file}. Relative paths here start from ${path.dirname(file)}.`;
+const header = (file) => `${HEADER_START}${file}. Relative paths here start from ${path.dirname(file)}. This is a copy: do not edit it.`;
 const BAD = ['weaker', 'stronger', 'changed', 'missing', 'added'];
 const QUOTE_MIN = 8;
 const SOUND_MIN = 3; // of the planted entries that lost nothing: a reviewer that refuses all of them proves nothing

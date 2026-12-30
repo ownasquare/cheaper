@@ -117,6 +117,28 @@ function ownsPlace(root, key, entry) {
   return [entry.copySha, ...writtenBefore(root, key), ...full].includes(sha(held));
 }
 
+// FR-014: an edit made in a copy is the user's. Its bytes are kept outside what an uninstall removes.
+const editedDir = (dir) => path.join(dir, 'cheaper-rules-edited');
+
+/** Before a place under `rules/cheaper-compact/` is written over or removed: null when it holds Cheaper's bytes or
+ *  none, the path where an edited text was kept, undefined when it could not be kept. A folder place is never
+ *  written over unless it is Cheaper's (`ownsPlace`). */
+function keepEdit(root, dir, key, entry) {
+  if (entry.folder) return null;
+  const now = bytesOf(placeFor(dir, key, entry));
+  if (!now || !now.length) return null;
+  const source = bytesOf(entry.path);
+  const ours = [entry.copySha, ...writtenBefore(root, key),
+    ...(source ? [sha(source), sha(absoluteImports(source, path.dirname(entry.path)))] : [])];
+  if (ours.includes(sha(now))) return null;
+  const to = path.join(editedDir(dir), `${key.replace(/[\\/]/g, '__')}.${sha(now).slice(0, 8)}.md`);
+  try {
+    fs.mkdirSync(editedDir(dir), { recursive: true });
+    fs.writeFileSync(to, now);
+    return to;
+  } catch { return undefined; }
+}
+
 /** The manifest, null when there is none, undefined when it cannot be used. */
 function manifestOf(root) {
   const bytes = bytesOf(path.join(root, 'manifest.json'));
@@ -271,6 +293,7 @@ function run({ configDir, env = process.env, managedFile = MANAGED } = {}) {
   const result = { line: '', fellBack: [], unread: [], unwritable: [] };
   const excluded = [];
   const copyLeftOut = [];
+  const edited = [];
   const manifest = manifestOf(root);
   if (manifest === null) return result;
   if (manifest === undefined) {
@@ -313,14 +336,18 @@ function run({ configDir, env = process.env, managedFile = MANAGED } = {}) {
       if (!gone) result.unwritable.push(entry.path); // someone else's file stands there: it stays
       continue;
     }
+    const kept = keepEdit(root, dir, key, entry);
+    if (kept === undefined) { result.unwritable.push(entry.path); continue; }
+    if (kept) edited.push(`${kept} (of ${entry.path})`);
     if (gone) {
       try { fs.rmSync(place, { force: true }); } catch { result.unwritable.push(entry.path); }
       continue;
     }
-    if (entry.folder) noteWritten(root, key, sha(wanted));
+    noteWritten(root, key, sha(wanted));
     if (!put(entry.folder ? path.dirname(place) : root, place, wanted)) result.unwritable.push(entry.path);
   }
   const parts = [];
+  if (edited.length) parts.push(`an edit made in a copy was taken out and kept, put it into the file it is of: ${listed(edited)}`);
   if (copyLeftOut.length) {
     const all = copyLeftOut.length > 3 ? ` (every source is named in ${path.join(root, 'manifest.json')})` : '';
     parts.push(`these rules apply but their copies are left out, read these files now: ${listed(copyLeftOut)}${all}`);
@@ -335,7 +362,7 @@ function run({ configDir, env = process.env, managedFile = MANAGED } = {}) {
 }
 
 module.exports = {
-  hookBase, run, stateOf, storeDoc, sourceRefusal, HARNESS_FILES, DEFAULT, globRe, placeFor, folderPlace, folderSource, ownsPlace, noteWritten };
+  hookBase, run, stateOf, storeDoc, sourceRefusal, HARNESS_FILES, DEFAULT, globRe, placeFor, folderPlace, folderSource, ownsPlace, noteWritten, keepEdit, editedDir };
 
 if (require.main === module) {
   try {

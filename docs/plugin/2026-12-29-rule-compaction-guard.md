@@ -84,3 +84,11 @@ altogether. Three places now see it:
 
 The guard's line reaches the model, it does not load the file. Tests: `rule_guard.test.js`,
 `rule_compact_install.test.js`, `rule_watch.test.js`.
+
+## An edit made in a copy is kept (max review M10, 2026-12-30)
+
+A session names the copy as its rule file, so "add this to my rules" can land there. Before the guard, an install or a
+restore writes over or removes a copy that holds bytes Cheaper never wrote, they are kept in
+`<config>/cheaper-rules-edited/<key>.<digest>.md`, which `uninstall` does not remove. The guard tells the model which
+file the edit is of; `status` lists the folder while it holds anything. Each copy's first line says it is a copy and not
+to edit it. Nothing moves the text into the source by itself. Test: `rule_guard.test.js`.
