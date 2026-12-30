@@ -5,7 +5,7 @@ const fs = require('fs');
 const path = require('path');
 const P = require('./paths');
 const { c, removePath, readJSONForUpdate, writeJSON, whichSync, bytesUnder } = require('./util');
-const { AGENT_FILES, pluginRegistered, dewireStandaloneHook, runClaude } = require('./install');
+const { AGENT_FILES, pluginRegistered, dewireStandaloneHook, removeScriptRuleFiles, runClaude } = require('./install');
 const { uninstallCliLauncher } = require('./clilink');
 
 // --- gateway ---------------------------------------------------------------
@@ -149,10 +149,12 @@ function uninstallHook() {
   const dewired = dewireStandaloneHook();
   const hadPolicy = fs.existsSync(P.HOOK_POLICY);
   if (hadPolicy) removePath(P.HOOK_POLICY);
-  if (!dewired && !hadPolicy) return 'hook   -> (not present)';
+  const hadScript = removeScriptRuleFiles();
+  if (!dewired && !hadPolicy && !hadScript) return 'hook   -> (not present)';
   const dropped = dewired ? dropStaleBackup(P.SETTINGS) : false;
-  return `hook   -> ${dewired ? 'de-wired settings.json' : ''}${dewired && hadPolicy ? ' + ' : ''}${hadPolicy ? 'removed router-policy.md' : ''}`
-    + (dropped ? ' + removed the stale settings.json.bak that still named it' : '');
+  const done = [dewired && 'de-wired settings.json', hadPolicy && 'removed router-policy.md',
+    hadScript && 'removed the script-runner files'].filter(Boolean).join(' + ');
+  return `hook   -> ${done}` + (dropped ? ' + removed the stale settings.json.bak that still named it' : '');
 }
 
 function uninstallGateway() {

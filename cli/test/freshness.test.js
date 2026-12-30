@@ -147,10 +147,14 @@ function installEverything() {
   fs.mkdirSync(P.MARKETPLACE_DIR, { recursive: true });
   fs.mkdirSync(CACHE_DST, { recursive: true });
 
-  // settings.json: hooks (install.js:104-111) + plugin keys (install.js:179-186)
+  // settings.json: hooks (install.js installHook) + plugin keys (install.js registerPluginDirect)
   const cmd = process.platform === 'win32' ? `type "${P.HOOK_POLICY}"` : `cat "${P.HOOK_POLICY}"`;
+  fs.copyFileSync(path.join(ASSETS, 'plugin', 'hooks', 'script_rule.js'), P.SCRIPT_RULE_HOOK);
   writeJson(P.SETTINGS, {
-    hooks: { SessionStart: [hookEntry(cmd)] },
+    hooks: {
+      SessionStart: [hookEntry(cmd), hookEntry(P.scriptRuleCmd('SessionStart'))],
+      UserPromptSubmit: [hookEntry(P.scriptRuleCmd('UserPromptSubmit'))],
+    },
     extraKnownMarketplaces: {
       [P.MARKETPLACE_NAME]: { source: { source: 'directory', path: P.MARKETPLACE_DIR } },
     },
@@ -518,7 +522,7 @@ test('a hook entry that no longer references router-policy is not "wired"', () =
 test('a leftover per-prompt policy hook from before 0.5.5 is STALE', () => {
   installEverything();
   const s = readJson(P.SETTINGS);
-  s.hooks.UserPromptSubmit = s.hooks.SessionStart.slice();
+  s.hooks.UserPromptSubmit = s.hooks.SessionStart.concat(s.hooks.UserPromptSubmit);
   writeJson(P.SETTINGS, s);
   const i = row(freshness.claudeSurfaces(), 'hook');
   assert.strictEqual(i.state, 'stale', i.hint);

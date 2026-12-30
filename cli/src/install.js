@@ -20,7 +20,10 @@ const AGENT_FILES = [
   'router-triage.md',
   'router-solver-sonnet.md',
   'router-solver-opus.md',
+  'cheaper-script-runner.md',
 ];
+
+const HOOK_EVENT_NAMES = ['SessionStart', 'UserPromptSubmit'];
 
 // --- helpers ---------------------------------------------------------------
 
@@ -33,11 +36,24 @@ function pluginRegistered() {
 // The exact settings.json command our hook injects (platform-specific). Used as a
 // precise identity so we only ever touch entries THIS installer created — never a
 // user's own hook that happens to mention "router-policy".
-function cheaperHookCmd() {
-  return process.platform === 'win32' ? `type "${P.HOOK_POLICY}"` : `cat "${P.HOOK_POLICY}"`;
+function cheaperHookCmd(platform = process.platform) {
+  return platform === 'win32' ? `type "${P.HOOK_POLICY}"` : `cat "${P.HOOK_POLICY}"`;
 }
+// The policy command and the two script-runner commands, by exact string.
 function isCheaperHookEntry(e) {
-  return !!(e && Array.isArray(e.hooks) && e.hooks.some((h) => h && h.command === cheaperHookCmd()));
+  const ours = [cheaperHookCmd(), ...HOOK_EVENT_NAMES.map(P.scriptRuleCmd)];
+  return !!(e && Array.isArray(e.hooks) && e.hooks.some((h) => h && ours.includes(h.command)));
+}
+
+// Spec 016: the copied hook, its state file and a temporary file a stopped write left. True if anything was there.
+function removeScriptRuleFiles() {
+  const found = [P.SCRIPT_RULE_HOOK, P.SCRIPT_RULE_STATE].filter((f) => fs.existsSync(f));
+  const prefix = path.basename(P.SCRIPT_RULE_STATE) + '.';
+  let names = [];
+  try { names = fs.readdirSync(P.CHEAPER_DIR); } catch { /* no folder, nothing to remove */ }
+  for (const n of names) if (n.startsWith(prefix) && n.endsWith('.tmp')) found.push(path.join(P.CHEAPER_DIR, n));
+  found.forEach(removePath);
+  return found.length > 0;
 }
 
 // Run the `claude` CLI portably. npm installs it as `claude.cmd` on Windows, which
@@ -82,7 +98,7 @@ function installSkill() {
 }
 
 function installAgents() {
-  // The three tiered subagents are the actual model-override mechanism. They
+  // The subagents (three tiered solvers and the script runner) are the actual model-override mechanism. They
   // must live in a discovered location (~/.claude/agents), not only inside the
   // plugin bundle — otherwise the routing skill has no agents to dispatch to.
   const src = path.join(P.ASSETS, 'plugin', 'agents');
@@ -100,17 +116,18 @@ function installHook() {
   fs.mkdirSync(P.CHEAPER_DIR, { recursive: true });
   const policySrc = path.join(P.ASSETS, 'plugin', 'hooks', 'context', 'router-policy.md');
   fs.copyFileSync(policySrc, P.HOOK_POLICY);
+  fs.copyFileSync(path.join(P.ASSETS, 'plugin', 'hooks', 'script_rule.js'), P.SCRIPT_RULE_HOOK);
 
   const settings = readJSONForUpdate(P.SETTINGS, {});
   settings.hooks = settings.hooks || {};
-  const entry = { matcher: '', hooks: [{ type: 'command', command: cheaperHookCmd(), timeout: 10 }] };
-  for (const evt of ['SessionStart', 'UserPromptSubmit']) {
+  const entry = (command) => ({ matcher: '', hooks: [{ type: 'command', command, timeout: 10 }] });
+  for (const evt of HOOK_EVENT_NAMES) {
     settings.hooks[evt] = (settings.hooks[evt] || []).filter((e) => !isCheaperHookEntry(e));
-    if (evt === 'SessionStart') settings.hooks[evt].push(entry);
-    else if (!settings.hooks[evt].length) delete settings.hooks[evt];
+    if (evt === 'SessionStart') settings.hooks[evt].push(entry(cheaperHookCmd()));
+    settings.hooks[evt].push(entry(P.scriptRuleCmd(evt)));
   }
   writeJSON(P.SETTINGS, settings);
-  return `hook   -> ${P.SETTINGS} (SessionStart)`;
+  return `hook   -> ${P.SETTINGS} (SessionStart + the script runner at SessionStart and UserPromptSubmit)`;
 }
 
 function installGateway() {
@@ -186,7 +203,7 @@ function buildMarketplace() {
         name: P.PLUGIN_NAME,
         description:
           'Adaptive Claude model routing: triage each request with the cheapest ' +
-          'model first and escalate only when warranted, plus three tiered subagents.',
+          'model first and escalate only when warranted, plus three tiered subagents and a script runner.',
         author: { name: 'Beladed' },
         category: 'workflow',
         source: `./plugins/${P.PLUGIN_NAME}`,
@@ -264,7 +281,8 @@ function installPlugin() {
   if (fs.existsSync(soloSkill)) { removePath(soloSkill); cleaned.push('standalone skill'); }
   const soloAgents = AGENT_FILES.map((f) => path.join(P.AGENTS_DIR, f)).filter(fs.existsSync);
   if (soloAgents.length) { soloAgents.forEach(removePath); cleaned.push('standalone agents'); }
-  if (dewireStandaloneHook()) cleaned.push('standalone settings.json hook');
+  const dewired = dewireStandaloneHook();
+  if (removeScriptRuleFiles() || dewired) cleaned.push('standalone settings.json hook');
 
   // 3. Build the local marketplace and register it with Claude.
   const { version } = buildMarketplace();
@@ -423,7 +441,7 @@ function installStopTrippin() {
 
 const COMPONENTS = [
   { key: 'skill', label: 'Skill (routing procedure + rubric)', fn: installSkill },
-  { key: 'agents', label: 'Agents (three tiered subagents: haiku/sonnet/opus)', fn: installAgents },
+  { key: 'agents', label: 'Agents (tiered subagents haiku/sonnet/opus + the script runner)', fn: installAgents },
   { key: 'hook', label: 'Hook (always-on policy injection)', fn: installHook },
   { key: 'gateway', label: 'Gateway (proxy that routes every API call + monitor)', fn: installGateway },
   { key: 'plugin', label: 'Plugin (managed bundle of skill+agents+hook; alt. to the above)', fn: installPlugin },
@@ -820,7 +838,7 @@ async function run(argv) {
 
 module.exports = {
   run, install, status, COMPONENTS, DEFAULT_KEYS, AGENT_FILES,
-  pluginRegistered, dewireStandaloneHook, isCheaperHookEntry, runClaude,
+  pluginRegistered, dewireStandaloneHook, isCheaperHookEntry, cheaperHookCmd, removeScriptRuleFiles, runClaude,
   detectHarnesses, installEverywhereElse, cheaperInvocation,
   installPlugin, toolLimits, limitsLost, pluginManifestFor, pluginManifestText, offerToolRestore, askToolDiet,
 };

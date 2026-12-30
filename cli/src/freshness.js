@@ -555,6 +555,17 @@ function hookItem(viaPlugin) {
     return Object.assign(base, { state: 'stale',
       hint: 'hooks.UserPromptSubmit still adds the policy at every prompt — run: cheaper install hook' });
   }
+  // Spec 016: the script runner's two commands and the file they run.
+  const unscripted = ['SessionStart', 'UserPromptSubmit'].filter((evt) => !Array.isArray(hooks[evt])
+    || !hooks[evt].some((e) => e && Array.isArray(e.hooks) && e.hooks.some((h) => h && h.command === P.scriptRuleCmd(evt))));
+  if (unscripted.length) return Object.assign(base, { state: 'stale',
+    hint: `the script-runner command is missing at hooks.${unscripted.join(' and hooks.')} — run: cheaper install hook` });
+  let same = false;
+  try {
+    same = fs.readFileSync(P.SCRIPT_RULE_HOOK).equals(fs.readFileSync(sourceDir('plugin', 'hooks', 'script_rule.js')));
+  } catch { same = false; }
+  if (!same) return Object.assign(base, { state: 'stale',
+    hint: `${P.SCRIPT_RULE_HOOK} is missing or differs from source — run: cheaper install hook` });
   return Object.assign(base, { state: 'ok', hint: HOOK_EVENTS.join(' + ') + ' wired' });
 }
 

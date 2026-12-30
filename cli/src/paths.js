@@ -21,6 +21,11 @@ module.exports = {
   PLUGINS_DIR,
   SETTINGS: path.join(CLAUDE_DIR, 'settings.json'),
   HOOK_POLICY: path.join(CHEAPER_DIR, 'router-policy.md'),
+  // Spec 016: the plain install's copy of the plugin's hooks/script_rule.js, and the state it writes.
+  SCRIPT_RULE_HOOK: path.join(CHEAPER_DIR, 'script_rule.js'),
+  SCRIPT_RULE_STATE: path.join(CHEAPER_DIR, 'script-rule.json'),
+  // The exact command a plain install wires at `event`; install, uninstall and freshness compare against it.
+  scriptRuleCmd: (event) => `node "${path.join(CHEAPER_DIR, 'script_rule.js')}" ${event}`,
   GATEWAY_DIR: path.join(CHEAPER_DIR, 'gateway'),
   GATEWAY_PID: path.join(CHEAPER_DIR, 'gateway.pid'),
   GATEWAY_LOG: path.join(CHEAPER_DIR, 'gateway.log'),

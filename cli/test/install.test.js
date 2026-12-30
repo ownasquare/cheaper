@@ -719,8 +719,10 @@ test('an upgrade from 0.4.2 adds the policy at session start only and changes no
   assert.strictEqual(r.status, 0, r.out);
   const s = JSON.parse(fs.readFileSync(h.settings, 'utf8'));
   const commands = (evt) => (s.hooks[evt] || []).flatMap((e) => e.hooks.map((x) => x.command));
-  assert.deepEqual(commands('SessionStart'), [h.cmd]);
-  assert.deepEqual(commands('UserPromptSubmit'), ['echo mine'], 'the old entry is gone, the person\'s own stays');
+  const script = (evt) => `node "${path.join(h.home, '.cheaper', 'script_rule.js')}" ${evt}`;
+  assert.deepEqual(commands('SessionStart'), [h.cmd, script('SessionStart')]);
+  assert.deepEqual(commands('UserPromptSubmit'), ['echo mine', script('UserPromptSubmit')],
+    'the old policy entry is gone, the person\'s own stays');
   assert.equal(s.enabledPlugins[h.key], true, 'no server is switched without a yes');
   assert.ok(!fs.readFileSync(h.policy, 'utf8').includes('fewest words'), 'the old policy text is replaced');
   fs.rmSync(h.home, { recursive: true, force: true });
