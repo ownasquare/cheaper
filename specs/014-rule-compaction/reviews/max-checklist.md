@@ -45,7 +45,19 @@
 
 - [ ] C1 Restore, off, uninstall and plugin removal: can any path leave an original excluded with no copy loaded?
 - [ ] C2 Can any path delete or overwrite a file the user wrote or edited (rule file, copy, settings, record)?
-- [ ] C3 Two sessions, two runs, a crash or a kill between two writes: lock, order of writes, recovery
+- [x] C3 Two sessions, two runs, a crash or a kill between two writes: lock, order of writes, recovery
+  - Probe, holds: SIGKILL at each of 31 write steps (first install, later install, `off`, uninstall's restore, `drop`), each
+    followed by a session start, a look two hours later, `off` and a restore. In no state does neither text load, and `off`
+    and restore bring the settings file back byte for byte every time.
+  - K6 confirmed: a first install killed after the record or after the place. The next look answers `removed_by_hand` and
+    stores `off`, which nobody chose. The feature stays off for good and the model is told of a removal by hand.
+  - K7 confirmed: a later install killed at the same two steps. The look answers `nothing` and both texts load until the
+    source changes.
+  - K1 confirmed: `off` from another process during the install's self-check of a build by hand, or of `install <folder>`.
+    The store ends at `on` with the copy loaded, also when the run saw the `off` and reported `stopped`
+    (`rule_watch.js:235` compares a store that `rule_compact.js:971` has already overwritten).
+  - N3 (new) confirmed: the user takes Cheaper's entries out by hand while an automatic run builds the second of three
+    files. The same run writes the exclusion and the hook again, no `off` is stored and the next look says `nothing`.
 - [ ] C4 The off switch and an unreadable, missing or odd store: guard, hook, CLI and gateway give one answer
 - [ ] C5 Tokens spent without consent: every path that starts a model call, and every gate in front of it
 - [x] C6 Project files: what is swapped, in which settings file, and what git then shows or commits
@@ -76,6 +88,16 @@ Not ranked yet. Confirmed so far, by the ids used below:
   `settings.json` reached a second machine with the same home path. Then neither text loads, nothing says so, and no command
   finds or repairs it. `spec.md` says of a synced config folder "too much, nothing lost"; that holds only where the paths differ.
 - **K9 (probe)** see B13.
+- **K1, K6, K7, N3 (probe)** see C3.
+- **K5 (probe)** `cheaper uninstall`, also with `gateway --purge`, while a writer call of an automatic run is open: it exits 0 with
+  "leftover files removed". The run goes on, makes two more model calls and installs the next file: exclusion and hook are
+  back in the settings, `cheaper-rules/` and `~/.cheaper/rule-compact/` exist again, and the command that could undo it is
+  gone. `uninstall rule-compact` does stop the run, through the stored `off`, but its run folder is written again. The
+  uninstall document names only the folder.
+- **K3 and K4 (probe)** A copy that can never be installed is paid for again every day, for the same unchanged text: 4 calls a day
+  for two files on six days in a row, with a self-check that is `inconclusive` for this `claude` and with a `.DS_Store` in
+  `rules/cheaper-compact/`. A reply that is never valid costs 2 calls a day and is recorded as 0 tokens (N4), so the limit
+  of 300,000 tokens never counts it. Control: with nothing in the way, 4 calls on day one and 0 after.
 
 ## Candidates from reading, not yet probed
 
