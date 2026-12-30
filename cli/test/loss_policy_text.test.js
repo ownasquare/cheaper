@@ -149,3 +149,30 @@ test('each less-saving text still works when a person chooses it', (t) => {
   }
   assert.match(read('skills', 'token-thrift', 'SKILL.md'), /^description: Use only when the user asks/m);
 });
+
+test('the rule compaction texts ask for nothing on the list, and a default install sends none (spec 014)', (t) => {
+  const GUARD = require(path.join(PLUGIN, 'hooks', 'rule_guard.js'));
+  const WORK = require('../src/rule_work');
+  const home = tempHome(t);
+  const claude = path.join(home, '.claude');
+  const rules = path.join(claude, 'rules');
+  fs.mkdirSync(rules, { recursive: true });
+  const source = path.join(rules, 'billing-steps.md');
+  fs.writeFileSync(source, '# billing-steps\n\n- Send the invoice on day 3.\n');
+  const env = { CHEAPER_FEATURES_FILE: path.join(home, 'features.json') };
+  assert.equal(GUARD.run({ configDir: claude, env }).line, '', 'a default install has no set and says nothing');
+  const made = WORK.prepare({ root: path.join(home, 'work'), configDir: claude, projectDir: home, sourcePath: source });
+  assert.ok(made.ok, made.reason);
+  const header = fs.readFileSync(path.join(made.dir, 'copy.md'), 'utf8').split('\n')[0];
+  assert.match(header, /billing-steps\.md/);
+  // A record whose hook entry is gone and whose source changed: the line with its parts.
+  const root = path.join(claude, 'cheaper-rules');
+  fs.mkdirSync(root);
+  fs.writeFileSync(path.join(root, 'manifest.json'), JSON.stringify({ version: 1, epoch: 1,
+    settings: { file: path.join(claude, 'settings.json'), paths: [source], hook: 'node guard.js' },
+    sources: { 'rules/billing-steps': { path: source, sha: 'old', copySha: 'old' } } }));
+  const line = GUARD.run({ configDir: claude, env: { ...env, CHEAPER_RULE_COMPACT: '1' } }).line;
+  assert.match(line, /removed by hand/);
+  assert.deepEqual(asks(header), []);
+  assert.deepEqual(asks(line), []);
+});

@@ -2,7 +2,6 @@
 // Reverse of install.js. Removes each component cleanly and idempotently, and
 // never touches unrelated user data (other plugins/marketplaces/hooks/settings).
 const fs = require('fs');
-const os = require('os');
 const path = require('path');
 const P = require('./paths');
 const { c, removePath, readJSONForUpdate, writeJSON, whichSync, bytesUnder } = require('./util');

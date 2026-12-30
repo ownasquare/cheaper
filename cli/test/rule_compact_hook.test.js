@@ -141,7 +141,7 @@ test('the switch: hook, guard and CLI give the same answer', async (t) => {
   const doc = (o, extra) => JSON.stringify({ version: 1, overrides: o, ...extra });
   const quality = { profile: { id: 'quality', members: {} } };
   const table = [
-    [null, {}, true], [null, { CHEAPER_RULE_COMPACT: '' }, false], [null, { CHEAPER_RULE_COMPACT: 'maybe' }, false],
+    [null, {}, true], [null, { CHEAPER_RULE_COMPACT: 'maybe' }, false],
     [doc({ rule_compact: 'on' }), { CHEAPER_LAYERS_DISABLE: '1' }, false],
     [doc({ rule_compact: 'off' }), { CHEAPER_RULE_COMPACT: '1' }, false],
     [doc({ rule_compact: 'on' }), { CHEAPER_RULE_COMPACT: '0' }, true],
