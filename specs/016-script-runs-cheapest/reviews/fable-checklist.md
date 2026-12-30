@@ -41,7 +41,7 @@ behaviour in a real but narrower case; P3 a test or doc gap; P4 wording.
   - Results only; judged under E.
 - [x] A4 `dev` from `960dc9d4` to `c6f778ba` (plugin 0.5.36): does it touch a 016 path
   - 16 files of spec 014. Of 016's files only `plugin.json` and the content manifest, for the version.
-  - CI on `dev` has been red since `0fc5f643` (F7): one test of spec 014. The 25 tests of 016 read by name at `c6f778ba`
+  - CI on `dev` is red from `41ebfd36` on (F7), on tests of spec 014. The 25 tests of 016 read by name at `c6f778ba`
     all passed there.
 - [x] A5 `reviews/mutations.js`: every anchor still matches the source exactly once
   - `--check` at `c6f778ba`: 23 faults, 0 anchors missing; the same after merging `653d3941`, and after this pass's own
@@ -201,7 +201,9 @@ faults included. The result is a table at the end of `tasks.md`.
     with a test in `cli/test/script_rule.test.js` and a line in the feature doc, in one commit. The test's assertions
     were tried outside the test runner: red on the old sentence, green on the new one. The plugin's digest was computed
     with the function of `inject_tagline.test.js`, which first gave the recorded digest of 0.5.38 for the unchanged
-    tree. The test itself first runs in CI.
+    tree.
+  - In CI at `017172aa`, read by name: the new test passed, and so did the two tests of the plugin's version and
+    content manifest. The CLI step as a whole is red there for F7; the gateway and browser steps did not run.
   - Still open from the max pass: M11 (`install.js`; owner: the coordinating thread; its fix changes what `uninstall`
     removes through a helper that `uninstall.js` imports, and its tests could not be run here) and M16 (`thrift.js`,
     spec 012; owner: the thread that holds `thrift.js`).
@@ -221,7 +223,10 @@ faults included. The result is a table at the end of `tasks.md`.
     T008 and T009 can.
   - What would change the answer: if the owner counts the plain install's two commands in the user's Claude Code
     settings file as shared serving code. FR-010 and FR-012 are that contract, and they are short.
-- [ ] Z5 everything on `origin/dev`, read back; this pass's worktree and branch removed
+- [x] Z5 everything on `origin/dev`, read back; this pass's worktree and branch removed
+  - On `origin/dev`, each read back after its push: `3a84985a` (this file), `9a947939` (A to C), `e4c45beb` (documents,
+    D and E), `aa9d48ef` (M12 with plugin 0.5.39, merged and pushed as `017172aa`). The commit that ticks this line is
+    read back after its push; the removal of the worktree and its branch follows it and is in the reviewer's report.
 
 ## Findings
 
@@ -273,9 +278,17 @@ Numbered F1 to F7; the max pass's are M1 to M16. "Fixed" means in this pass.
   - **Failure:** a Mac with plugin 0.5.25 or older, enabled; the CLI is brought up to date with a plain
     `cheaper install`: the row says on, the plain hook defers to the plugin, the plugin knows no script runner, and no
     session gets the instruction until `cheaper install plugin`.
-- **F7 (P3), not 016's; owner: the thread of spec 014.** CI on `dev` is red since `0fc5f643`: the CLI test "another
-  address or key for claude: an automatic run makes no call and says why (FR-027)" fails. Read by name in three runs:
-  `0fc5f643`, `c6f778ba`, and `3a84985a`, which is this pass's first commit and adds one document. The two before it
-  do not hold that commit and fail the same test, so it is not this pass's.
+- **F7 (P3), not 016's; owner: the thread of spec 014.** CI on `dev` is red. The last green run is the one at
+  `fe175fcd`; the first red one is at `41ebfd36`, a merge of the rule-compaction branch (the run at `960dc9d4` between
+  them had not ended when this was read). There the CLI test "another address or key for claude: an automatic run makes
+  no call and says why (FR-027)" fails, and it fails in every run read after it: `0fc5f643`, `c6f778ba`, and `3a84985a`,
+  which is this pass's first commit and adds one document. The two before that one do not hold it and fail the same
+  test, so it is not this pass's.
+  - At `96b0beba`, 2026-12-30 late in the day, five tests fail, all of rule compaction: that one, "off typed during the
+    self-check of an install by hand wins", "verbatim and moved entries need an answer too; moved takes only
+    \"background\"", "a moved line judged a requirement comes back" and "writer text in known keys reaches neither the
+    reviewer nor the ledger of a passed copy". The run at `017172aa`, this pass's plugin commit, fails the same five by
+    name and no other: 2,631 tests, 2,625 passed, where `96b0beba` has 2,630 and 2,624. The one more is this pass's
+    test.
   - **Effect on 016:** while that step is red CI skips the gateway tests and the browser suite, so no commit after
-    `fe175fcd` has a gateway or browser result.
+    `fe175fcd` has a gateway or browser result, plugin 0.5.39 included.
