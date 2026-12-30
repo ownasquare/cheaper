@@ -429,3 +429,21 @@ test('T014: a rule in a subfolder gets its copy\'s path, and --forget-missing na
   assert.equal(res.results[0].entries.length, 4);
   assert.ok(res.results[0].entries.some((x) => x.endsWith(place(r, 'team/deploy-notes'))));
 });
+
+// Both ends of 014 FR-016: the guard that loads the copies must find the diet's exclusion of one where the guard puts it.
+test('T014: both ends: the guard of rule compaction finds the copy left out where the diet excluded it', () => {
+  const guard = require('../assets/plugin/hooks/rule_guard');
+  const r = rig();
+  const p = r.project('shop');
+  const userSettings = path.join(r.claudeDir, 'settings.json');
+  const source = { path: r.rule('billing-steps'), sha: 'x', copySha: 'x' };
+  put(manifest(r), JSON.stringify({ version: 1, epoch: 1, settings: { file: userSettings, paths: [], hook: 'h' }, sources: { 'rules/billing-steps': source } }));
+  const env = { CLAUDE_PROJECT_DIR: p.dir, CHEAPER_LAYERS_DISABLE: '1', CHEAPER_FEATURES_FILE: path.join(r.home, 'none.json') };
+  const told = () => /in this project these rules do not apply/.test(guard.run({ configDir: r.claudeDir, env }).line);
+  put(p.file, JSON.stringify({ claudeMdExcludes: [r.rule('billing-steps')] }));
+  assert.equal(told(), true, 'the original alone: the guard says so');
+  fs.rmSync(p.file);
+  R.sync(p.o);
+  assert.deepEqual(sorted(p.file), bothOf(r));
+  assert.equal(told(), false);
+});
