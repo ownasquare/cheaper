@@ -5,6 +5,11 @@ same session reads it (`specs/014-rule-compaction/research.md` R4). Codex theref
 now names both files (`HARNESS_FILES` in `rule_guard.js`, read by the watcher and the plugin notice), and
 `cheaper rules compact status` says why. Test: the override case in `cli/test/rule_compact_hook.test.js`.
 
+**One store reader (2026-12-30).** The plugin's idle-thread advisor read a store whose `overrides` is a list as usable
+and said on, while the guard and the gateway said off. It now parses the store with the guard's `storeDoc`. Test: the
+list row of "the switch: hook, guard and CLI give the same answer" (`cli/test/rule_compact_hook.test.js`), which failed
+in run 014-R7.
+
 Source: `cli/src/rule_compact.js`, routed by `cheaper rules compact` in `cli/bin/cheaper.js`. Tests:
 `cli/test/rule_compact.test.js`. Checks of a shorter copy: [ledger](2026-12-29-rule-compaction-ledger.md) and the
 work folder (`cli/src/rule_work.js`).

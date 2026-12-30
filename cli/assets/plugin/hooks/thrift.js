@@ -176,8 +176,8 @@ function advisorOn() {
   const fromEnv = env === undefined ? null : /^(1|true|yes|on)$/i.test(env.trim());
   const file = featuresFile();
   try {
-    const doc = JSON.parse(fs.readFileSync(file, 'utf8'));
-    if (doc.version !== 1 || !doc.overrides || typeof doc.overrides !== 'object') return fromEnv ?? false;
+    const doc = require('./rule_guard').storeDoc(fs.readFileSync(file)); // one reading of the store for both
+    if (!doc) return fromEnv ?? false;
     const chosen = doc.overrides.idle_thread_advisor;
     if (chosen === 'on' || chosen === 'off') return chosen === 'on';
     if (chosen !== undefined) return fromEnv ?? false;
