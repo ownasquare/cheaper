@@ -41,8 +41,20 @@ function withEnv(env, fn) {
 
 const preCompact = () => HOOK.handle({ hook_event_name: 'PreCompact', trigger: 'auto', custom_instructions: null });
 
+const SCRIPT = require(path.join(PLUGIN, 'hooks', 'script_rule.js'));
+
+// The one named exception to FR-019 (owner, 2026-12-29, spec 016 FR-014): this text, this pattern, nothing else.
+const SCRIPT_TEXTS = {
+  'script rule, plugin': SCRIPT.rule('adaptive-model-router:' + SCRIPT.AGENT_NAME),
+  'script rule, plain install': SCRIPT.rule(SCRIPT.AGENT_NAME),
+};
+const EXCEPTIONS = Object.fromEntries(Object.keys(SCRIPT_TEXTS).map((name) => [name, ['smaller_model']]));
+const unexpected = (name, text) => asks(text).filter((id) => !(EXCEPTIONS[name] || []).includes(id));
+
 function defaultTexts(home) {
   const out = {
+    ...SCRIPT_TEXTS,
+    'script withdrawal': SCRIPT.OFF_LINE,
     'policy': read('hooks', 'context', 'router-policy.md'),
     'reminder': HOOK.REMINDER,
     'thread rule': HOOK.THREAD_RULE,
@@ -80,7 +92,24 @@ test('no default text asks a model for less', (t) => {
   assert.ok(names.length >= 3 + 2 + 3 + 8, names.join(', '));
   for (const [name, text] of Object.entries(texts)) {
     if (name !== 'pre-compact') assert.ok(text.length > 60, name + ' was not read');
-    assert.deepEqual(asks(text), [], name);
+    assert.deepEqual(unexpected(name, text), [], name);
+  }
+});
+
+test('the script runner line is the one named exception, for smaller_model only (spec 016 FR-014)', (t) => {
+  const texts = defaultTexts(tempHome(t));
+  for (const name of Object.keys(SCRIPT_TEXTS)) {
+    assert.deepEqual(asks(texts[name]), ['smaller_model'], name + ' must ask for that and nothing else');
+    assert.deepEqual(unexpected(name, texts[name]), []);
+  }
+  assert.ok(Object.keys(EXCEPTIONS).length === 2);
+  assert.deepEqual(asks(texts['agent cheaper-script-runner.md']), [], 'the description gets no exception');
+  assert.ok(texts['agent cheaper-script-runner.md'].length > 60, 'the description was read');
+  assert.deepEqual(asks(SCRIPT.OFF_LINE), []);
+  // The same sentence anywhere else still fails.
+  const sentence = SCRIPT.rule(SCRIPT.AGENT_NAME);
+  for (const name of ['policy', 'thread rule', 'agent router-triage.md']) {
+    assert.deepEqual(unexpected(name, texts[name] + '\n' + sentence), ['smaller_model'], name);
   }
 });
 

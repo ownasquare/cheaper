@@ -1,0 +1,61 @@
+# Script runs on the cheapest model (spec 016)
+
+Spec: [`specs/016-script-runs-cheapest`](../../specs/016-script-runs-cheapest/spec.md). Switch `script_runner`, on by
+default.
+
+## What
+
+In Claude Code, when a test, build, gate or other script has to be run, or its output read, the session is asked to hand
+that to the agent `cheaper-script-runner` (the alias `haiku`, low effort, tools Bash and Read). The helper runs the exact
+commands and answers `PASS`, `FAIL`, `NOT RUN` or `UNKNOWN` with the exit code, counts, failing names, first error lines
+and the log path. The session's own model finds and fixes failures.
+
+| Piece | File |
+|---|---|
+| Instruction text, switch reader, standalone hook | `cli/assets/plugin/hooks/script_rule.js` |
+| Agent | `cli/assets/plugin/agents/cheaper-script-runner.md` |
+| Plugin wiring | `cli/assets/plugin/hooks/thrift.js` |
+| Plain install | `cli/src/install.js`, `paths.js`, `uninstall.js`, `freshness.js` |
+| Registry row | `cli/assets/gateway/app/features.py` |
+
+## Why
+
+The owner asked for script runs and their readback to use the cheapest model, on by default, with a toggle like the
+other features. Output read in the session is written to its cache at the session model's price and read again on every
+later turn; a helper pays that once at the cheapest price. Figures in the spec are calculated at list price; none was
+measured.
+
+## Behaviour
+
+- The instruction is given at each session start, or at the next prompt when the switch was turned on in a running
+  session. It is at most 800 characters.
+- Switched off, a session that holds it gets one withdrawal line at its next prompt, also after a resume or a compaction.
+- It is given only after the record of it was written; without a session id or a writable state folder it is not given.
+- A plain install copies the shared file to `~/.cheaper/script_rule.js`, wires it at session start and prompt, and stays
+  silent while the plugin is enabled in Claude Code's user settings, or while the agent file is missing. Its state is
+  `~/.cheaper/script-rule.json`: a digest of the session id and on or off, newest 50, mode 0600.
+- The switch is read as the registry reads it: kill switch `CHEAPER_LAYERS_DISABLE`, stored choice,
+  `CHEAPER_SCRIPT_RUNNER`, Quality profile (holds it off), on. A damaged features file is off unless the variable says
+  otherwise.
+
+## Limits
+
+- Claude Code only. The model can ignore the instruction. No saving is measured and none is shown.
+- It covers the main session, not work already given to another agent.
+- A session forked after the switch was turned off has a new id, so no withdrawal can be matched to it.
+- A plugin switched on or off for one project only is not seen by the standalone hook: that project can get two lines or
+  none.
+- Two sessions writing the state at once can lose one entry, and a 51st session drops the oldest: one repeated
+  instruction, or no withdrawal for that session.
+- `omitClaudeMd` needs Claude Code 2.1.271 or later. On Bedrock, Google Cloud and Foundry `haiku` is Haiku 4.5.
+- With `node` not on the path of Claude Code's hooks, the two plain-install commands fail without stopping anything.
+
+## Rollback
+
+Switch `script_runner` off (at once), or `cheaper install` of the earlier version and `cheaper gateway restart`. No data
+changes.
+
+## Results
+
+Not run yet. Tests (spec task T006), the check that the decide path is untouched (T007), the live proof (T008), the
+install (T009), the desktop app (T010) and the npm release (T011, needs the owner) are open.

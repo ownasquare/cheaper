@@ -377,6 +377,7 @@ A saving that has to be paid back by a second try is not a saving, and I can see
 - **FR-019** Text that Cheaper adds for the model to read (the policy, the reminder, the summary guide, skills, agent files, hints, and the rules it writes into the instruction files of **any**
   tool) MUST NOT ask for shorter answers, less reading, less effort, a smaller model or dropped content, unless that text has its own proof D. Until then the default text leaves
   those parts out.
+  - **Named exception (owner, 2026-12-29, spec 016 FR-014):** the script-runner instruction (switch `script_runner`, on by default) may ask for a helper agent on the cheapest model to run scripts and read their output. It is the only one, it covers the pattern `smaller_model` alone, and it has no proof D: the helper never judges and a failure comes back to the session's model.
 - **FR-020** Cheaper MUST NOT lower `max_tokens`, change sampling, stop an answer early or answer without the model, unless a proof D exists for it.
 - **FR-021** Tools MUST NOT be withheld from a request by default; that would need a proof **and** a new decision of the owner (spec 005, FR-006). Where a person or a profile allows it, all of this
   MUST hold: the request still names each tool that was left out and says what it is for; the model can get it back whole in the same conversation; proof F has passed; and the step of FR-033 says

@@ -6,7 +6,8 @@ Spec 007 FR-019, tasks T030 to T032. Landed 2026-12-24, plugin 0.5.5.
 
 The default texts asked for the fewest words, line ranges instead of whole files, lower effort and smaller models. Any of
 these can lower the quality of an answer, and nothing had shown that they do not. The owner requires no quality loss, so
-a default install now asks for none of them. They remain available as a choice.
+a default install asks for none of them, with one named exception since spec 016 (below). They remain available as a
+choice.
 
 ## What a default install gives a model
 
@@ -15,10 +16,25 @@ a default install now asks for none of them. They remain available as a choice.
 | Session-start policy (`hooks/context/router-policy.md`) | Risky work goes to a stronger model, parallel calls, no polling, correctness before cost, the savings line. Sent once per session |
 | Reminder every 25 prompts (`thrift.js`) | Risky work, correctness, savings line |
 | Compaction instructions | Not sent |
-| Skill and subagent descriptions | They start only when the person asks. The Opus solver offers itself only to a session known to run a weaker model (0.5.6, below) |
+| Skill and subagent descriptions | They start only when the person asks, or, for the script runner, when its line is in the session. The Opus solver offers itself only to a session known to run a weaker model (0.5.6, below) |
+| Script-runner line (spec 016, the named exception) | Run scripts and read their output through a helper agent on the cheapest model. On by default; switch `script_runner` (below) |
 | Rule files of other tools (`stop_trippin.js`) | "Verify first" only, word for word as before |
 
 Skill and subagent bodies are unchanged: a model reads them only when one is started.
+
+## Sent by default: the script runner (spec 016)
+
+This is the one exception to spec 007 FR-019. The owner asked on 2026-12-29 for "a new feature in cheaper and turned on
+by default": "if a script is being called or a readback on a script is being done by AI, that is using the cheapest
+possible model". The instruction (at most 800 characters, `cli/assets/plugin/hooks/script_rule.js`) asks the session to
+hand test, build, gate and other script runs, and the reading of their output, to the agent `cheaper-script-runner`
+(`model: haiku`, `effort: low`, tools Bash and Read). Output under about 8 KB stays in the session, and so does the
+finding and fixing of a failure. Turning the switch off sends one line at the next prompt that withdraws it.
+
+What can be lost: the helper's report is shorter than the output, so the session's model does not see what the helper
+left out; a helper on a cheaper model can report wrongly; it does not see the user's instruction files. The exit code and
+counts are always asked for, `UNKNOWN` is allowed, and no saving is claimed. `cli/test/loss_policy_text.test.js` scans the
+instruction under both agent names and allows the pattern `smaller_model` for this text only.
 
 ## Sent only when chosen: the plan gate (spec 011, plugin 0.5.10)
 
@@ -92,7 +108,8 @@ mark was written before it was a choice, and an install removes it. Text outside
 ## Upgrade (from the published 0.4.2 or a later build)
 
 - `cheaper install` leaves one policy hook, at session start, and removes the old per-prompt entry. `cheaper status` calls a
-  leftover entry `stale`.
+  leftover entry `stale`. Since spec 016 a plain install also wires two script-runner commands, at session start and at
+  each prompt.
 - Servers that an earlier install switched off without a recorded yes are named, with `cheaper tools restore`. At a
   terminal it also asks (Enter is no, and a no is remembered). Without a terminal no server changes. A yes given between
   the day installs began to ask and this change was not recorded, so it can be named once too.
