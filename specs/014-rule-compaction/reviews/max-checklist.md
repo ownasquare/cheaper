@@ -112,7 +112,7 @@
     uninstall), M8 (installs again what was removed by hand).
   - The spec contradicts itself: after a build by hand of ONE file, also one that failed, all other files are built by themselves
     two hours later without a notice (probe). The table "What on by default does" allows it, FR-003 forbids it, and the
-    command does not say it.
+    command does not say it (M20).
 - [x] C6 Project files: what is swapped, in which settings file, and what git then shows or commits
   - Reading, no finding. `FOLDER_SWAP` is `false` (`rule_compact.js:23`) and only a test option turns it on, so 014 writes
     nothing under a project folder: every write call in `rule_compact.js`, `rule_watch.js`, `rule_work.js` and the guard goes to
@@ -238,6 +238,11 @@
   Fix: keep the notice per config folder and a list of folders with a set; uninstall restores them all.
 - **M14 A changed file name with two dots is no longer found** (probe; new with `c770f028`). `rule_ledger.js:90,237,271`. See B13.
   Fix: take the shorter reading only where a `*` stands before it in both texts, and add the case to the test.
+- **M20 A build by hand of one file is taken as a yes for all** (probe). `rule_watch.js:77,436`. `build <one file>`, also one that
+  failed, opens the gate for good: two hours later all other files are built and swapped, and no notice came first (4 calls).
+  `spec.md:39` allows it ("or ran a build"), FR-003 (`spec.md:96`) forbids it, and the command does not say it. A dry run
+  stores nothing. Fix: decide it in the spec; without a decision a build by hand covers the files it was given, and the command
+  says what will run by itself.
 
 ### Low
 
@@ -253,6 +258,9 @@
   document, the first list of limits in the work-folder document (it contradicts the section after it), two rows in
   `blind-spots.md` (A3), and the last paragraph of `spec.md` on requirements without a second reader.
 - **M19** Tests: the gaps under C7. Each fix above needs one that fails first.
+- **M21** Low points told where they were found: the usage limit and end date of one login in public files (C10; take these
+  out first), the pruning of a work folder that is in use (B10), `+(a)` in the guard (B12), a user's file inside
+  `cheaper-rules/` (C2), three odd stores in the listing and a version 2 store (C4), and what FR-008 does not name (C9).
 
 ## Dropped
 
