@@ -144,3 +144,15 @@ store). If one applies, no model call is made. Test: `rule_watch.test.js`, "noth
 
 Limit: a plugin that was removed before it ever showed a notice, on a machine where the set came from a command, is
 not recognised unless the settings still name it as switched off.
+
+## Nothing is paid for that cannot be installed (max review M7, M11, 2026-12-30)
+
+- The self-check and the check for a foreign file among the places run before the first call of a run. With an
+  inconclusive self-check the run makes no call and lists `unchecked` once a day. `.DS_Store` is ignored.
+- A work folder that passed for the file's present bytes and still passes the program's checks is installed by a later
+  look without a call. A build by hand always writes a new copy.
+- A call that is cut off or answers badly and has no usage line counts an estimate against the day's limit.
+- A call that used its whole time is `too_slow`: that file rests for a day and the run goes on. No file starts with
+  less time left in the run than one call may take; a call cut short by the end of the run is `stopped`.
+
+Tests: `rule_watch.test.js`, `rule_writer.test.js`. Whether a large real file needs 10 minutes is `unverified`.

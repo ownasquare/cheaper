@@ -235,7 +235,7 @@ async function install(x, dir, run) {
   let turnedOff = false;
   const poll = setInterval(() => { if (run.stopped()) turnedOff = true; }, x.o.pollMs || 1000);
   let got;
-  try { got = await RC.install(dir, { ...rcOptions(x), choose: run.hand, stillMine: run.mine }); } finally { clearInterval(poll); }
+  try { got = await RC.install(dir, { ...rcOptions(x), choose: run.hand, stillMine: run.mine, checked: run.checked }); } finally { clearInterval(poll); }
   // FR-002: only a stored `off` restores. A profile, a variable or an unreadable store leaves the set (the guard puts
   // the originals in) and stores nothing.
   if (turnedOff) {
@@ -253,14 +253,38 @@ const otherAccount = (x) => writer.otherAccount({
   managedFile: require('./rule_compact').managedFileOf(x.p, x.o),
 });
 
+// The newest work folder that passed for this file's present bytes and still passes the program's checks.
+function passedBefore(x, src) {
+  let names = [];
+  try { names = fs.readdirSync(x.dir).sort().reverse(); } catch { return null; }
+  for (const n of names) {
+    const dir = path.join(x.dir, n);
+    const meta = readJson(path.join(dir, 'meta.json'), null);
+    if (!meta || meta.sourcePath !== src.path || !meta.passed || meta.passed.sourceSha !== src.sha) continue;
+    const again = require('./rule_work').check({ dir, configDir: x.p.claudeDir });
+    if (again.state === 'passed') return { dir, putBack: again.putBack };
+  }
+  return null;
+}
+
 async function compactOne(x, src, run) {
   const W = require('./rule_work');
   const row = (result, extra) => ({ at: x.now(), path: src.path, sha: src.sha, result, hand: run.hand, tokens: 0, ...extra });
-  const made = W.prepare({
+  // Once a run, and before the first paid call: can what comes out be installed at all?
+  if (!run.checked) {
+    const check = await require('./rule_compact').proveSwap({ ...rcOptions(x), claude: x.o.claude });
+    if (check.result === 'failed') return row('not_installed', { why: `the self-check failed (${check.why})` });
+    if (check.result !== 'passed') return row('unchecked', { why: `the self-check is inconclusive (${check.why})` });
+    run.checked = check.versions;
+    if (run.stopped()) return row('stopped', { why: 'the switch was turned off' });
+  }
+  // A copy that passed for these very bytes and was not installed is not paid for again.
+  const kept = run.hand ? null : passedBefore(x, src);
+  const made = kept ? { ok: true, dir: kept.dir } : W.prepare({
     root: x.dir, configDir: x.p.claudeDir, projectDir: x.p.root, sourcePath: src.path,
   });
   if (!made.ok) return row('not_built', { why: made.reason });
-  const r = await writer.build(made.dir, {
+  const r = kept ? { result: 'passed', tokens: 0, putBack: kept.putBack } : await writer.build(made.dir, {
     program: run.program, env: callEnv(x, run), configDir: x.p.claudeDir, stopped: run.stopped, left: run.left,
     pollMs: x.o.pollMs, callMs: x.o.callMs, over: run.hand ? undefined : (n) => usedToday(x) + n >= DAY_TOKENS, writerModel: run.writerModel, reviewModel: run.reviewModel,
   });
@@ -278,20 +302,26 @@ async function compactOne(x, src, run) {
 
 // A file's build counts for the day unless the service failed or the switch ended it.
 const builtToday = (x, file) => runsOf(x).some((r) => r.path === file && x.now() - r.at < DAY
-  && r.result !== 'unavailable' && r.result !== 'stopped');
+  && r.result !== 'unavailable' && r.result !== 'stopped' && r.result !== 'unchecked');
 const usedToday = (x) => runsOf(x).reduce((n, r) => n + (x.now() - r.at < DAY ? r.tokens || 0 : 0), 0);
 
 async function work(x, state, list, run) {
   const done = [];
   const later = [];
   for (const src of list) {
-    if (run.stopped() || run.left() <= 0) break;
+    if (run.stopped() || run.left() < (x.o.callMs || writer.CALL_MS)) break;
     if (!run.hand && usedToday(x) + estimate(src.chars) > DAY_TOKENS) { later.push({ path: src.path, why: 'the day\'s token limit' }); continue; }
     let row;
     try { row = await compactOne(x, src, run); } catch (e) {
       row = { at: x.now(), path: src.path, sha: src.sha, result: 'not_built', hand: run.hand, tokens: 0, why: e.code || 'fault' };
     }
     if (!run.mine()) break; // uninstalled meanwhile: nothing is written back
+    // Nothing was paid for: the next look tries again, and the run list says why once a day.
+    if (row.result === 'unchecked') {
+      if (!runsOf(x).some((r) => r.path === src.path && r.result === 'unchecked' && x.now() - r.at < DAY)) addRun(x, row);
+      done.push(row);
+      break;
+    }
     addRun(x, row);
     done.push(row);
     if (row.result === 'rejected' || row.result === 'dropped') state.rejected[src.path] = src.sha;
@@ -372,7 +402,7 @@ async function sync(opts) {
     const elsewhere = otherAccount(x);
     if (elsewhere) return no('another_account', { files, detail: elsewhere });
     // No call is paid for while the install would refuse the result.
-    const refused = RC.preflight(rcOptions(x));
+    const refused = RC.preflight(rcOptions(x), due.map((s) => s.path));
     if (refused) return no('cannot_install', { files, detail: refused });
     if (!run.program) return no('no_claude', { files });
     const { done, later } = await work(x, state, due, run);
@@ -444,7 +474,7 @@ async function build(files, opts) {
   const total = due.reduce((n, s) => n + estimate(s.chars), 0);
   log(`Writer ${writerModel}, reviewer ${reviewModel}. About ${total} of your own tokens (estimated, both calls).`);
   if (x.o.dryRun) return { ok: true, dryRun: true, built: [], estimate: total };
-  const refused = require('./rule_compact').preflight(rcOptions(x));
+  const refused = require('./rule_compact').preflight(rcOptions(x), due.map((s) => s.path));
   if (refused) return fail(`Nothing was built, and no tokens were used: ${refused}`);
   fs.mkdirSync(x.dir, { recursive: true, mode: 0o700 });
   const release = core.tryLock(x.lockFile, LOCK_STALE_MS);

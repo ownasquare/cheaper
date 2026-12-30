@@ -572,6 +572,7 @@ function foreignPlace(p, allowed) {
     let list;
     try { list = fs.readdirSync(d, { withFileTypes: true }); } catch (e) { return e.code === 'ENOENT' ? null : d; }
     for (const n of list) {
+      if (n.name === '.DS_Store') continue; // the file manager's, in any folder a user has opened
       const f = path.join(d, n.name);
       const bad = n.isDirectory() ? walk(f) : n.isFile() && allowed.has(f) ? null : f;
       if (bad) return bad;
@@ -606,7 +607,26 @@ function setupRefusal(p, m, o) {
   return readStore(p).ok ? null : `${p.features} cannot be read, so the choice cannot be stored`;
 }
 
-const preflight = (opts) => { const p = paths(opts); return setupRefusal(p, readRecord(p), opts || {}); };
+// `files` are the sources about to be built.
+function preflight(opts, files = []) {
+  const p = paths(opts);
+  const m = readRecord(p);
+  const why = setupRefusal(p, m, opts || {});
+  if (why) return why;
+  const keys = [...Object.keys((m && m.sources) || {}), ...files.map((f) => placeKey(p, f))];
+  const foreign = foreignPlace(p, new Set([note(p), ...keys.map((k) => placeOf(p, k))]));
+  return foreign ? `${foreign} is not a file of Cheaper's` : null;
+}
+
+// FR-017 before any call is paid for: a result that could not be installed is not asked for. A failed check restores.
+async function proveSwap(opts) {
+  const o = opts || {};
+  const p = paths(o);
+  const m = readRecord(p);
+  const check = await selfCheck(p, o, (m && !m.bad && m.checkedVersions) || []);
+  if (check.result === 'failed' && m) restore(p, o);
+  return check;
+}
 
 function installRefusal(p, m, item, o) {
   const setup = setupRefusal(p, m, o);
@@ -1138,6 +1158,10 @@ async function install(dir, opts) {
   const fail = (reason, extra) => ({ ok: false, reason, ...extra });
   sweepNote(p, o.now || Date.now());
   let m = readRecord(p);
+  if (o.choose === false && m && !m.bad && removedByHand(m)) {
+    off(o);
+    return fail('an entry was removed from your settings by hand; rule compaction is off now', { stopped: true });
+  }
   if (lost(o) || (m && !m.bad && removedByHand(m))) {
     const r = restore(p, o);
     if (!r.ok) return fail(r.reason);
@@ -1182,7 +1206,7 @@ function keepOn(p, o) {
 
 async function checkedInstall(p, o, m, item, marker, offBefore) {
   const fail = (reason, extra) => ({ ok: false, reason, ...extra });
-  const check = await selfCheck(p, o, (m && m.checkedVersions) || []);
+  const check = await selfCheck(p, o, [...new Set([...((m && m.checkedVersions) || []), ...(o.checked || [])])]);
   if (check.result === 'failed') {
     const r = restore(p, o);
     return fail(`the self-check failed (${check.why}); ${m ? (r.ok ? 'the installed set was restored' : r.reason) : 'nothing was installed'}`, { selfCheck: 'failed' });
@@ -1325,4 +1349,4 @@ function run(argv, opts) {
   process.exitCode = 1;
 }
 
-module.exports = { idle, exclusionsOf, managedFileOf, lost, upkeep, setDirs, run, preflight, status, compare, refusal, loadedFiles, install, off, settle, selfCheck, restore: restoreAll, drop, folderBroken, renderStatus };
+module.exports = { proveSwap, idle, exclusionsOf, managedFileOf, lost, upkeep, setDirs, run, preflight, status, compare, refusal, loadedFiles, install, off, settle, selfCheck, restore: restoreAll, drop, folderBroken, renderStatus };

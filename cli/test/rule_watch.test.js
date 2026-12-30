@@ -328,9 +328,10 @@ test('a switch that goes off by a profile during the install stores nothing (FR-
   const claude = wrapped(w, inSelfCheck(`fs.writeFileSync(${JSON.stringify(w.features)}, ${JSON.stringify(quality)});
   Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 500);`));
   const r = await sync(w, { claude });
+  // The check before the first paid call sees it: nothing is built, and nothing is stored.
   assert.deepStrictEqual(r.built.map((b) => b.result), ['stopped']);
   assert.strictEqual(w.stored(), undefined, 'a profile is not the user\'s choice of off');
-  assert.strictEqual(w.installed().length, 1, 'the set stays for the sessions that have no such profile');
+  assert.deepStrictEqual([w.calls().length, w.installed().length], [0, 0]);
 });
 
 test('an uninstall during the self-check is not undone by the install', async () => {
@@ -487,4 +488,40 @@ test('a notice stands for the config folder it was shown in only', async () => {
     fs.utimesSync(f, at, at);
   }
   assert.strictEqual((await sync(w, { claudeDir: other })).why, 'no_notice');
+});
+
+// M7: a result that could not be installed is not paid for, neither once nor again.
+test('no call is made while the self-check is inconclusive, and a .DS_Store refuses nothing', async () => {
+  const w = world();
+  const claude = wrapped(w, `if (!call && argv[0] !== '--version') process.exit(0);`);
+  const r = await sync(w, { claude });
+  assert.deepStrictEqual(r.built.map((b) => b.result), ['unchecked']);
+  assert.strictEqual(w.calls().length, 0);
+  put(path.join(w.claude, 'rules', 'cheaper-compact', '.DS_Store'), 'x');
+  later(w, 2 * HOUR);
+  assert.deepStrictEqual(results(await sync(w)), ['billing-steps:installed', 'tone-notes:installed']);
+});
+
+test('a copy that passed and could not be installed is installed later without a call', async () => {
+  const w = world();
+  const claude = wrapped(w, `if (call) { fs.mkdirSync(${JSON.stringify(path.join(w.claude, 'rules', 'cheaper-compact'))}, { recursive: true }); fs.writeFileSync(${JSON.stringify(path.join(w.claude, 'rules', 'cheaper-compact', 'mine.md'))}, 'mine'); }`);
+  await sync(w, { claude });
+  assert.deepStrictEqual(w.installed(), []);
+  const calls = w.calls().length;
+  fs.rmSync(path.join(w.claude, 'rules', 'cheaper-compact', 'mine.md'));
+  later(w, DAY + HOUR);
+  const r = await sync(w);
+  assert.ok(w.installed().length >= 1);
+  assert.strictEqual(r.built[0].tokens, 0);
+  assert.ok(w.calls().length <= calls + 2, 'at most the file that was never built');
+});
+
+// M7, M11: a call that is cut off or answers nothing was still paid for, and a slow file does not stop the others.
+test('a slow call counts an estimate against that file and the next file is built', async () => {
+  const w = world();
+  const claude = wrapped(w, `if (call && argv[0] !== '--version' && !fs.existsSync(__filename + '.slow')) {
+    fs.writeFileSync(__filename + '.slow', ''); Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 30000); process.exit(1); }`);
+  const r = await sync(w, { claude, callMs: 4000 });
+  assert.deepStrictEqual(r.built.map((b) => b.result).sort(), ['installed', 'too_slow']);
+  assert.ok(r.built.find((b) => b.result === 'too_slow').tokens > 0);
 });
