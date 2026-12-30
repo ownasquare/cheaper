@@ -77,9 +77,9 @@ State in `~/.cheaper/rule-compact/`: `watch.json` (stamps, digests, waits, skipp
 
 - `status` does not yet show runs or skipped files: `report()` gives them (FR-028), `rule_compact.js`
   is not one of T013's files.
-- An installed source that is deleted, gets `paths:` or is skipped keeps its entry: the install module
-  has no removal of one source. The guard already loads its present text, or nothing.
-- The notice text (FR-003) is T007.
+- Since built: a source that is deleted, gets `paths:` or is skipped is dropped from the set (`rule_compact.drop`), and
+  the notice (T007) is shown by the plugin hook. `cheaper rules compact skip --undo <file>` takes a skip back; a run
+  going on at that moment can write the skip again.
 - A stored `off` that arrives during the install's self-check is undone by a restore afterwards; the
   self-check itself runs to its end.
 

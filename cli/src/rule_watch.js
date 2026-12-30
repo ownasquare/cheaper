@@ -65,7 +65,10 @@ function writeState(x, state) {
 const runsOf = (x) => { const r = readJson(x.runsFile, []); return Array.isArray(r) ? r : []; };
 const addRun = (x, row) => writeJson(x.runsFile, [...runsOf(x), row].slice(-MAX_ROWS));
 const manifestOf = (p) => readJson(path.join(p.claudeDir, 'cheaper-rules', 'manifest.json'), null);
-const stored = (p) => (((readJson(p.features, {}) || {}).overrides) || {}).rule_compact;
+// One reader with the guard: a store that cannot be used (bad JSON, another version) holds no choice (FR-002).
+const stored = (p) => {
+  try { return (guard.storeDoc(fs.readFileSync(p.features)) || { overrides: {} }).overrides.rule_compact; } catch { return undefined; }
+};
 
 // ---- the switch
 
@@ -460,7 +463,10 @@ function afterCommand(command, opts) {
 function skip(file, opts) {
   const x = context(opts);
   const state = readState(x);
-  if (file) {
+  if (file && x.o.undo) {
+    // Written as it is: writeState keeps every skip it finds on disk.
+    writeJson(x.stateFile, { ...state, skip: state.skip.filter((f) => f !== path.resolve(file)) });
+  } else if (file) {
     writeState(x, { ...state, skip: [...new Set([...state.skip, path.resolve(file)])] });
     require('./rule_compact').drop([path.resolve(file)], rcOptions(x)); // an installed copy goes at once
   }
@@ -544,6 +550,7 @@ function parse(args, o) {
     else if (a === '--noticed') o.noticed = true; // the plugin hook showed the first notice
     else if (a === '--dry-run') o.dryRun = true;
     else if (a === '--no-build') o.noBuild = true; // the plugin is gone: keep the loaded set right, build nothing
+    else if (a === '--undo') o.undo = true; // skip --undo <file>
     else if (valued[a]) {
       const v = args[++i];
       if (!v || v.startsWith('--')) return null;

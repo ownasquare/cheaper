@@ -238,6 +238,13 @@ function globSource(pattern) {
   let re = '';
   for (let i = 0; i < pattern.length; i++) {
     const ch = pattern[i];
+    // `+(a|b)`, `@(a)`, `*(a)` and `?(a)`, which the program reads too.
+    const group = '+@*?'.includes(ch) && /^.\(([^()/]*)\)/.exec(pattern.slice(i));
+    if (group) {
+      re += `(?:${group[1].split('|').map(globSource).join('|')})${ch === '@' ? '' : ch}`;
+      i += group[0].length - 1;
+      continue;
+    }
     const braced = ch === '{' && /^\{([^{}]*,[^{}]*)\}/.exec(pattern.slice(i));
     if (braced) { re += `(?:${braced[1].split(',').map(globSource).join('|')})`; i += braced[0].length - 1; }
     else if (ch === '*' && pattern[i + 1] === '*') { re += '.*'; i++; if (pattern[i + 1] === '/') i++; }
@@ -291,6 +298,7 @@ function run({ configDir, env = process.env, managedFile = MANAGED } = {}) {
   const dir = configDir || env.CLAUDE_CONFIG_DIR || path.join(os.homedir(), '.claude');
   const root = path.join(dir, 'cheaper-rules');
   const result = { line: '', fellBack: [], unread: [], unwritable: [] };
+  const goneNames = [];
   const excluded = [];
   const copyLeftOut = [];
   const edited = [];
@@ -324,7 +332,8 @@ function run({ configDir, env = process.env, managedFile = MANAGED } = {}) {
       if (copy && sha(copy) === entry.copySha) wanted = copy;
     }
     if (!wanted) {
-      if (on) result.fellBack.push(name);
+      if (on && source === null) goneNames.push(name);
+      else if (on) result.fellBack.push(name);
       wanted = source === null ? Buffer.alloc(0) : absoluteImports(source, path.dirname(entry.path));
     }
     // A folder file that is gone takes its place with it: an empty CLAUDE.md there could still keep AGENTS.md out.
@@ -352,6 +361,7 @@ function run({ configDir, env = process.env, managedFile = MANAGED } = {}) {
     const all = copyLeftOut.length > 3 ? ` (every source is named in ${path.join(root, 'manifest.json')})` : '';
     parts.push(`these rules apply but their copies are left out, read these files now: ${listed(copyLeftOut)}${all}`);
   }
+  if (goneNames.length) parts.push(`no longer there, nothing loads for: ${listed(goneNames)}`);
   if (result.unwritable.length) parts.push(`a rule could not be written, read this now: ${listed(result.unwritable)}`);
   if (result.unread.length) parts.push(`cannot be read: ${listed(result.unread)}`);
   if (byHand) parts.push('a settings entry was removed by hand, so the full rules are used');

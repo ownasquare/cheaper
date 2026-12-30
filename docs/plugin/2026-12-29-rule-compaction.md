@@ -255,3 +255,15 @@ subagent folder".
 
 The notice now names the model and the day's token limit of the runs by itself. Tests: `rule_compact_hook.test.js`,
 `rule_watch.test.js`, `rule_compact_install.test.js`.
+
+## Low findings of the max review (2026-12-30)
+
+- A source that is gone is reported as gone, not as "full text used" (guard).
+- `rules compact skip --undo <file>` takes a skip back.
+- The guard reads `+(a|b)`, `@(a)`, `*(a)` and `?(a)` in a settings pattern.
+- A store of another version or bad JSON holds no choice for the watch either; `features.py` also treats `NaN`,
+  `"version": true` and very deep nesting as a broken store.
+- A flag that the copy adds is a finding, `flag_invented`.
+
+Tests: `rule_guard.test.js`, `rule_watch.test.js`, gateway `test_features.py`. Still open items are at the end of
+`specs/014-rule-compaction/spec.md`.

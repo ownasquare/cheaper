@@ -179,7 +179,7 @@ const HELP = `
                         Status and compare change nothing. --json --project DIR.
                         rules compact build [file] has two runs of your own claude
                         program shorten and check rules (--dry-run: estimate only);
-                        skip <file> leaves one out; sync looks for changes now.
+                        skip <file> leaves one out (--undo takes it back); sync looks now.
     mcp [command]       MCP diet: which MCP servers this project's history never calls
                         or names, and (switch on) leaves them out of its new sessions.
                         Off by default (CHEAPER_MCP_DIET). Default command: status

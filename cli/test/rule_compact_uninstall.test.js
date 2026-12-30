@@ -245,3 +245,15 @@ test('uninstall with the record folder deleted by hand still restores', async ()
   assert.strictEqual(r.status, 0, r.out);
   assert.strictEqual(read(w.settings), SETTINGS);
 });
+
+test('a file of the user inside cheaper-rules/ outlives an uninstall', () => {
+  const fs = require('node:fs'), os = require('node:os'), path = require('node:path');
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'rcs-own-'));
+  const root = path.join(home, '.claude', 'cheaper-rules');
+  fs.mkdirSync(path.join(root, 'verified'), { recursive: true });
+  fs.writeFileSync(path.join(root, 'mine.md'), 'mine');
+  const code = `require(${JSON.stringify(path.join(__dirname, '..', 'src', 'uninstall'))}).COMPONENTS.find((c) => c.key === 'rule-compact').fn({})`;
+  require('node:child_process').execFileSync(process.execPath, ['-e', code], { env: { PATH: process.env.PATH, HOME: home, CLAUDE_CONFIG_DIR: path.join(home, '.claude') } });
+  assert.deepStrictEqual(fs.readdirSync(root), ['mine.md']);
+  fs.rmSync(home, { recursive: true, force: true });
+});

@@ -562,3 +562,18 @@ test('the line off leaves goes after a day by a look or a command (FR-018)', asy
     assert.strictEqual(fs.existsSync(note), false, by);
   }
 });
+
+test('skip --undo takes a file back, and a store of another version starts no restore', async () => {
+  const w = world();
+  await sync(w);
+  const file = w.files['billing-steps'];
+  assert.strictEqual(WATCH.skip(file, w.o).length, 1);
+  assert.strictEqual(WATCH.skip(file, { ...w.o, undo: true }).length, 0);
+  later(w, DAY + HOUR);
+  await sync(w);
+  const before = w.installed().length;
+  put(w.features, JSON.stringify({ version: 2, overrides: { rule_compact: 'off' } }));
+  later(w, 2 * HOUR);
+  await sync(w);
+  assert.strictEqual(w.installed().length, before, 'an unusable store leaves the set in place (FR-002)');
+});

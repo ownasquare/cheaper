@@ -218,8 +218,13 @@ FR-001 to FR-028 are built, or open with the slice named; each named test red wi
 
 Fixed, with tests written and not yet run: M1 to M9 to M15 and M20. Still open ([findings](reviews/max-checklist.md)):
 
-- **M17** small ones (settings with arrays on one line do not come back byte for byte; a source that gains an import; `skip` cannot be undone; a second marketplace name). Not built yet.
-- **M18** documents that lag. Not done yet.
-- **M19** tests named there that are still missing. Not done yet.
-- **M21** low ones. Not built yet.
+- **M17**, what stays: a settings file with arrays on one line comes back with the same values but not byte for byte
+  (SC-008), since keeping the old bytes would mean keeping a second copy of the settings file; a second marketplace name
+  of the plugin is not known to the program.
+- **M18**, what stays: the tasks not ticked in `tasks.md` stay so until their done conditions have a recorded run; the
+  requirements named in the last paragraph of this file have still had no second reader but the max review.
+- **M19**, what stays: what the user is told when `off` cannot be stored has no test of its own.
+- **M21**, what stays: work folder files are pruned one by one by age, so a folder a person still uses can lose one.
+- **M4** and **M5** were not tried in the interactive terminal, the desktop app, with a key-store login or with an
+  `apiKeyHelper`.
 - **M5, what stays:** a session under the desktop app that nobody reads (a sub-session, a scheduled task) reports `claude-desktop` as a person's does, as far as is known (`unverified`): it can give and use up a notice.

@@ -54,8 +54,8 @@ copy that is not smaller than its source is `dropped`.
 
 - `not_loaded` entries need an answer too ("every entry"); a put-back of one copies its lines (`unverified`: no
   fixture has frontmatter).
-- No minimum quote length: a one-word quote passes if it stands in the range.
-- A reviewer that refuses everything finds 5 of 5. That loses nothing: the copy is then dropped.
+- A quote has a minimum length (see the three gaps below).
+- A reviewer that refuses everything finds every planted loss. That loses nothing: the copy is then dropped.
 - The answer key is named `planted` as in the plan, so a reviewer can guess that File 1 is a test.
 - The planted file ships inside `rule_work.js`, since test folders are not published; a test keeps the fixture equal.
 - Both runs of one model can share a blind spot. A pass does not show that a model behaves the same.

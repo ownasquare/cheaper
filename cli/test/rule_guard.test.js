@@ -75,7 +75,7 @@ const DAMAGE = {
 const SWITCH = {
   on: {},
   off: { CHEAPER_RULE_COMPACT: '0' },
-  // No variable: as for the advisor, a set variable is used when the store cannot be read.
+  // No variable, and a store that cannot be read: nothing switches rule compaction on (FR-002).
   'unreadable store': { CHEAPER_FEATURES_FILE: '/dev/null/features.json', CHEAPER_RULE_COMPACT: undefined },
 };
 
@@ -383,4 +383,21 @@ test('an edit made in a copy is kept, said, and survives a restore (FR-014)', ()
   assert.strictEqual(path.dirname(kept), G.editedDir(dir));
   assert.strictEqual(fs.readFileSync(kept, 'utf8'), 'short\nMy new rule.\n');
   fs.rmSync(dir, { recursive: true, force: true });
+});
+
+test('a settings pattern with a group is read as the program reads it (FR-016)', () => {
+  const re = require('../assets/plugin/hooks/rule_guard').globRe;
+  assert.ok(re('/a/+(rules|notes)/x.md').test('/a/rules/x.md'));
+  assert.ok(re('/a/@(CLAUDE).md').test('/a/CLAUDE.md'));
+  assert.ok(re('/a/?(x)b.md').test('/a/b.md'));
+  assert.ok(!re('/a/+(rules)/x.md').test('/a/other/x.md'));
+});
+
+test('a source that is gone is said to be gone, not used in full', () => {
+  const c = world();
+  c.run();
+  fs.rmSync(c.source);
+  const out = c.run();
+  assert.match(out.line, /no longer there/);
+  assert.ok(!/full text used/.test(out.line));
 });

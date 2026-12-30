@@ -689,6 +689,10 @@ if PROFILE_ERROR is None:
 # The store
 # ----------------------------------------------------------------------------------------
 
+def _not_json(name: str):
+    raise ValueError(f"{name} is not JSON")
+
+
 def store_path(environ: Optional[Mapping[str, str]] = None) -> str:
     environ = os.environ if environ is None else environ
     override = environ.get(STORE_ENV)
@@ -753,10 +757,11 @@ def _read_doc(path: str) -> dict:
     except (OSError, UnicodeDecodeError) as e:
         return dict(broken, error=f"store unreadable: {e.__class__.__name__}")
     try:
-        doc = json.loads(raw)
-    except ValueError:
+        # As the guard reads it (JSON.parse): no NaN, and `true` is not the version 1.
+        doc = json.loads(raw, parse_constant=_not_json)
+    except (ValueError, RecursionError):
         return dict(broken, error="store is not valid JSON: ignored")
-    if not isinstance(doc, dict) or doc.get("version") != STORE_VERSION:
+    if not isinstance(doc, dict) or isinstance(doc.get("version"), bool) or doc.get("version") != STORE_VERSION:
         return dict(broken, error="store has an unknown version: ignored")
     ov = doc.get("overrides")
     if not isinstance(ov, dict):

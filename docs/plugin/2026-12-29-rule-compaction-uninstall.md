@@ -68,3 +68,6 @@ Tests: `rule_compact_install.test.js`, `rule_compact_uninstall.test.js`, `rule_w
 
 The line `off` leaves for a day now goes at the next look or `cheaper` command after that day (max review M15); test in
 `rule_watch.test.js`.
+
+`uninstall rule-compact` removes only what Cheaper writes in `<config>/cheaper-rules/`; a file of the user's own keeps
+the folder (max review M21). Test: `rule_compact_uninstall.test.js`.

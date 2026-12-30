@@ -279,6 +279,7 @@ function check(opts) {
     for (const v of lit.code) if (!srcCode.has(v)) add('code_invented', at);
     for (const v of lit.url) if (!holds(source, v)) add('url_invented', at);
     for (const v of lit.path) if (!holds(source, v) && !srcLit.path.includes(v)) add('path_invented', at);
+    for (const v of lit.flag) if (!holds(source, v) && !srcLit.flag.includes(v)) add('flag_invented', at);
   });
 
   // Word for word (FR-009): what the search recorded, and every NAME=v1 marker.

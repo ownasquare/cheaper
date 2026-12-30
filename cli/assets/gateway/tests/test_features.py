@@ -318,3 +318,10 @@ def test_a_restart_only_feature_shows_the_state_it_started_with_and_is_not_edita
 def test_every_row_says_what_is_proven():
     for r in F.describe()["features"]:
         assert len(r["summary"]) > 30 and len(r["proof"]) > 20, r["id"]
+
+
+def test_odd_stores_are_broken_not_listed_on(tmp_path):
+    for body in ('{"version": true, "overrides": {}}', '{"version": 1, "overrides": {}, "x": NaN}', "[" * 100000 + "]" * 100000):
+        path = tmp_path / "features.json"
+        path.write_text(body, encoding="utf-8")
+        assert F._read_doc(str(path))["broken"] is True, body[:40]

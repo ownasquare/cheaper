@@ -60,10 +60,10 @@ Only T009 is ticked in `tasks.md`. Tick the others only after checking each done
 
 ## Still to build
 
-- **T014:** rule diet (013) leaves out the copy together with the original. Check the board for who
-  holds `rule_diet.js` first.
-- **T010:** project and folder rule files.
-- **T015:** one more harness (Codex).
+- Update 2026-12-30: **T014** and **T015** are ticked in `tasks.md`; **T010** is built as report only (project and
+  folder files are not swapped until the gate in `rule_compact.js` is opened).
+- Max review findings still open are listed at the end of `spec.md`.
+- Ticks still missing in `tasks.md` need a recorded run at each done condition.
 - **T012:** the owner's own set and its ledger, in the private config repo only.
 - Later review passes (max, Fable, Warrior if worth it) and the final screenshot review.
 - Alignment board row for spec 014.
