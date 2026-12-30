@@ -303,7 +303,10 @@ function uninstallRuleCompact({ turnOff } = {}) {
     removePath(path.join(places, 'cheaper-restored-note.md'));
     try { fs.rmdirSync(places); } catch { /* absent, or holds files that are not ours */ }
     // Only what Cheaper writes there: a file of the user's own keeps the folder.
-    for (const name of ['verified', 'ledger', 'written', 'guard.js', 'manifest.json', '.DS_Store']) removePath(path.join(root, name));
+    const own = /^(verified|ledger|written|guard\.js|manifest\.json|\.DS_Store|\.lock|\.(installing|tmp)-.*)$/;
+    let names = [];
+    try { names = fs.readdirSync(root); } catch { /* absent */ }
+    for (const name of names.filter((n) => own.test(n))) removePath(path.join(root, name));
     try { fs.rmdirSync(root); } catch { /* absent, or holds files that are not ours */ }
   }
   removePath(runs); // stores.json: the run list, the stamps and the work folders go with an uninstall

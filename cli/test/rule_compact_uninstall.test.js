@@ -252,6 +252,7 @@ test('a file of the user inside cheaper-rules/ outlives an uninstall', () => {
   const root = path.join(home, '.claude', 'cheaper-rules');
   fs.mkdirSync(path.join(root, 'verified'), { recursive: true });
   fs.writeFileSync(path.join(root, 'mine.md'), 'mine');
+  for (const left of ['.installing-1', '.tmp-1-ab']) fs.writeFileSync(path.join(root, left), '');
   const code = `require(${JSON.stringify(path.join(__dirname, '..', 'src', 'uninstall'))}).COMPONENTS.find((c) => c.key === 'rule-compact').fn({})`;
   require('node:child_process').execFileSync(process.execPath, ['-e', code], { env: { PATH: process.env.PATH, HOME: home, CLAUDE_CONFIG_DIR: path.join(home, '.claude') } });
   assert.deepStrictEqual(fs.readdirSync(root), ['mine.md']);
