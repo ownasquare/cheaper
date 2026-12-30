@@ -53,6 +53,9 @@ const DIETS = [
   ['rule diet', rules, /claudeMdExcludes: \S+billing-steps\.md/],
 ];
 
+// The entries of a settings file as lines of `list: value`, the form in which a message names them.
+const entriesOf = (file) => Object.entries(read(file)).map(([k, v]) => [].concat(v).map((x) => k + ': ' + x + '\n').join('')).join('');
+
 // Changes the one entry of the record.
 function edit(record, change) {
   const rec = read(record);
@@ -141,6 +144,20 @@ test('G2: an empty folder in the place of a project (a mount point) keeps the re
   assert.equal(M.restore(at(p, r.home)).ok, true);
   assert.equal(fs.existsSync(p.file), false);
 });
+
+for (const [name, mod, entry] of DIETS) {
+  test('G2: a sync inside such an empty folder does not take the entries for deleted: ' + name, () => {
+    const { p } = appliedBoth();
+    assert.match(entriesOf(p.file), entry);
+    fs.renameSync(p.dir, p.dir + '-away');
+    fs.mkdirSync(p.dir);
+    mod.sync(p.o);
+    fs.rmSync(p.dir, { recursive: true });
+    fs.renameSync(p.dir + '-away', p.dir);
+    mod.restore(p.o);
+    assert.doesNotMatch(entriesOf(p.file), entry);
+  });
+}
 
 test('G2: a project that only cannot be read is not forgotten', { skip: cannotLock }, () => {
   const { r, p } = applied(path.join('vault', 'shop'));
