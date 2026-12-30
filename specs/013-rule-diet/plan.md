@@ -22,8 +22,10 @@
                   "createdKey": true, "createdFile": false, "createdDir": false, "at": "ISO"}}}}
    ```
 
-   `rootId` and `dirId` name the project folder and its `.claude`, so a renamed project is found again. `pending: true` is
-   in `applied` while a write is under way. When another folder is at a recorded path, the entry moves to the key
+   `rootId` and `dirId` name the project folder and its `.claude`, so a renamed project is found again. Linux uses a number
+   again for a newer folder, so the folder must also be older than `at`, the time the entries were written. If it is not,
+   its file must list an entry; where creation times are not known, both numbers will do too. `pending: true` is in
+   `applied` while a write is under way. When another folder is at a recorded path, the entry moves to the key
    `<path> (moved, folder <inode>)` with `was: <path>` until its own folder takes it back.
 
    A rule is old enough if its birth time, change time or `firstSeen` is 7 days back, so a tool that rewrites the rules folder does not reset it.

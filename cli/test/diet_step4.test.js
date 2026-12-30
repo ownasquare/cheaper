@@ -65,6 +65,20 @@ function edit(record, change) {
   fs.writeFileSync(record, JSON.stringify(rec));
 }
 
+// The record as if the folders it names (or only `root`) had been deleted since, and `dir` had got their numbers: Linux
+// file systems use a number again. The entries are an hour old then, and `dir` is new.
+function usedNumbers(record, dir, root) {
+  const id = (d) => { const st = fs.statSync(d); return st.dev + ':' + st.ino; };
+  const rec = read(record);
+  const hit = Object.entries(rec.projects).filter(([k, e]) => e.applied && (!root || k === root)).map(([, e]) => e.applied);
+  assert.ok(hit.length);
+  for (const a of hit) {
+    Object.assign(a, { rootId: id(dir), at: new Date(Date.now() - 3600e3).toISOString() });
+    if (fs.existsSync(path.join(dir, '.claude'))) a.dirId = id(path.join(dir, '.claude'));
+  }
+  fs.writeFileSync(record, JSON.stringify(rec));
+}
+
 // What a command prints, and its exit code.
 function run(mod, argv, o) {
   const log = console.log;
@@ -143,6 +157,15 @@ test('G2: an empty folder in the place of a project (a mount point) keeps the re
   fs.renameSync(p.dir + '-away', p.dir);
   assert.equal(M.restore(at(p, r.home)).ok, true);
   assert.equal(fs.existsSync(p.file), false);
+});
+
+test('G2: nor is it the project when it has the number that the project has on its own disk', () => {
+  const { r, p, record } = applied();
+  fs.renameSync(p.dir, p.dir + '-away');
+  fs.mkdirSync(p.dir);
+  edit(record, (e) => { Object.assign(e.applied, { rootId: '1:' + fs.statSync(p.dir).ino, at: new Date(Date.now() + 1000).toISOString() }); });
+  assert.equal(M.restore(at(p, r.home)).ok, false);
+  assert.equal(M.recordCount(p.o), 1);
 });
 
 for (const [name, mod, entry] of DIETS) {
@@ -258,16 +281,18 @@ test('G4: status in a renamed project shows Cheaper\'s own entries as its own', 
   assert.equal(rule.excluded, true, rule.verdict);
 });
 
-test('G4: an entry the user deleted in a renamed project is not added again', () => {
-  const { r, p } = applied();
-  const q = project(r, 'depot');
-  fs.rmSync(q.dir, { recursive: true });
-  fs.renameSync(p.dir, q.dir);
-  fs.writeFileSync(q.file, '{}\n');
-  M.sync(q.o);
-  assert.deepEqual(off(q.file), []);
-  assert.deepEqual(M.loadRecord(M.resolvePaths(q.o)).projects[q.dir].declined, [PT]);
-});
+for (const [how, born] of [['', (st) => st.birthtimeMs], [' (creation times are 0)', () => 0], [' (creation times are those of the last change)', (st) => st.ctimeMs]]) {
+  test('G4: an entry the user deleted in a renamed project is not added again' + how, () => {
+    const { r, p } = applied();
+    const q = project(r, 'depot');
+    fs.rmSync(q.dir, { recursive: true });
+    fs.renameSync(p.dir, q.dir);
+    fs.writeFileSync(q.file, '{}\n');
+    patched('statSync', (real) => (...a) => { const st = real(...a); if (st) st.birthtimeMs = born(st); return st; }, () => M.sync(q.o));
+    assert.deepEqual(off(q.file), []);
+    assert.deepEqual(M.loadRecord(M.resolvePaths(q.o)).projects[q.dir].declined, [PT]);
+  });
+}
 
 test('G5: a renamed project is still restored when a new folder took its old path', () => {
   const { r, p } = applied();
@@ -277,7 +302,10 @@ test('G5: a renamed project is still restored when a new folder took its old pat
   assert.equal(clone.dir, p.dir);
   const out = M.restore(at(p, r.home));
   assert.equal(out.ok, false, 'nothing was restored, so nothing may say so');
+  assert.match(out.results[0].reason, /another folder is at its path now/);
   assert.equal(M.recordCount(p.o), 1);
+  fs.rmSync(clone.dir, { recursive: true });
+  assert.match(M.restore(at(p, r.home)).results[0].reason, /the project folder is not there/);
   assert.equal(M.restore(at(p, moved)).ok, true);
   assert.equal(fs.existsSync(local(moved)), false);
   assert.equal(M.recordCount(p.o), 0);
@@ -311,6 +339,18 @@ test('G5: a project that is back at its old path is restored from anywhere', () 
   assert.deepEqual(M.loadRecord(M.resolvePaths(p.o)).projects[p.dir].keep, ['tide-tables']);
 });
 
+test('G5: a choice made in the new folder does not follow the renamed project', () => {
+  const { r, p } = applied();
+  const moved = p.dir + '-old';
+  fs.renameSync(p.dir, moved);
+  const clone = project(r);
+  M.keep('tide-tables', clone.o);
+  fs.rmSync(clone.dir, { recursive: true });
+  assert.equal(M.restore(at(p, r.home)).ok, false);
+  assert.equal(M.restore(at(p, moved)).ok, true);
+  assert.equal(M.loadRecord(M.resolvePaths(p.o)).projects[moved].keep, undefined);
+});
+
 test('G5: two projects that changed places each get their own record back', () => {
   const r = R.rig({ mode: 'on' });
   const a = project(r, 'app');
@@ -325,21 +365,25 @@ test('G5: two projects that changed places each get their own record back', () =
   assert.equal(M.recordCount(a.o), 0);
 });
 
-test('G5: a note about the file of the renamed project does not count for the new folder\'s own file', () => {
-  const r = R.rig({ mode: 'on' });
-  r.env.CHEAPER_RULE_DIET = 'on';
-  r.put(path.join(r.claudeDir, 'rules', 'billing-steps.md'), RULE);
-  const p = project(r);
-  rules.sync(p.o);
-  assert.equal(read(p.file).claudeMdExcludes.length, 1);
-  fs.renameSync(p.dir, p.dir + '-old');
-  const clone = project(r);
-  r.put(clone.file, '{}\n');
-  M.sync(clone.o);
-  assert.deepEqual(off(clone.file), [PT]);
-  M.restore(clone.o);
-  assert.equal(fs.existsSync(clone.file) && fs.readFileSync(clone.file, 'utf8'), '{}\n');
-});
+for (const [title, used] of [['G5: a note about the file of the renamed project does not count for the new folder\'s own file', false],
+  ['G18: nor does it when the new folder has the number of a deleted one', true]]) {
+  test(title, () => {
+    const r = R.rig({ mode: 'on' });
+    r.env.CHEAPER_RULE_DIET = 'on';
+    r.put(path.join(r.claudeDir, 'rules', 'billing-steps.md'), RULE);
+    const p = project(r);
+    rules.sync(p.o);
+    assert.equal(read(p.file).claudeMdExcludes.length, 1);
+    fs.renameSync(p.dir, p.dir + '-old');
+    const clone = project(r);
+    r.put(clone.file, '{}\n');
+    if (used) usedNumbers(rules.resolvePaths(p.o).record, clone.dir);
+    M.sync(clone.o);
+    assert.deepEqual(off(clone.file), [PT]);
+    M.restore(clone.o);
+    assert.equal(fs.existsSync(clone.file) && fs.readFileSync(clone.file, 'utf8'), '{}\n');
+  });
+}
 
 test('G5: the same project is still told from another one', () => {
   // Its `.claude` folder was deleted by hand: nothing is left to restore.
@@ -354,12 +398,106 @@ test('G5: the same project is still told from another one', () => {
   fs.renameSync(b.p.dir + '-copy', b.p.dir);
   assert.equal(M.restore(b.p.o).ok, true);
   assert.equal(fs.existsSync(b.p.file), false);
-  // A record of an older version, without the folder's number, works as it did.
+  // A record of an older version, without the folder's number, still works.
   const c = applied();
   edit(c.record, (e) => { delete e.applied.rootId; });
-  fs.renameSync(c.p.dir, c.p.dir + '-old');
-  c.r.project();
   assert.equal(M.restore(c.p.o).ok, true);
+  assert.equal(fs.existsSync(c.p.file), false);
+});
+
+for (const [what, remove] of [['settings file', (dir) => fs.rmSync(local(dir))],
+  ['`.claude` folder', (dir) => fs.rmSync(path.join(dir, '.claude'), { recursive: true })]]) {
+  test('G17: a renamed project whose ' + what + ' the user deleted is still known', () => {
+    const { r, p } = appliedBoth();
+    const q = project(r, 'depot');
+    fs.rmSync(q.dir, { recursive: true });
+    fs.renameSync(p.dir, q.dir);
+    remove(q.dir);
+    core.sync([rules.DIET, M.DIET], q.o);
+    assert.equal(fs.existsSync(q.file), false, 'the user deleted both entries');
+    for (const d of [M, rules]) {
+      assert.equal(d.restore(q.o).ok, true);
+      assert.equal(d.recordCount(q.o), 0);
+    }
+  });
+}
+
+test('G17: a project folder that is empty now is not taken for a mount point', () => {
+  const { r, p } = applied();
+  for (const name of fs.readdirSync(p.dir)) fs.rmSync(path.join(p.dir, name), { recursive: true });
+  assert.equal(M.restore(at(p, r.home)).ok, true);
+  assert.equal(M.recordCount(p.o), 0);
+});
+
+test('G18: a project that was deleted and cloned again starts afresh, also with the number of the old folder', (t) => {
+  const { r, p, record } = applied();
+  for (const records of [2, 3]) {
+    const before = fs.statSync(p.dir).ino;
+    fs.rmSync(p.dir, { recursive: true });
+    const clone = project(r);
+    t.diagnostic('this file system used the number ' + (fs.statSync(p.dir).ino === before ? 'again' : 'once'));
+    usedNumbers(record, clone.dir);
+    M.sync(clone.o);
+    assert.deepEqual(off(clone.file), [PT], 'the user deleted nothing here');
+    assert.equal(M.recordCount(p.o), records, 'the old folder may be on another disk, with its entries');
+  }
+  assert.equal(M.restore(p.o).ok, false);
+  assert.equal(fs.existsSync(p.file), false);
+  assert.equal(M.restore(at(p, r.home, { forgetMissing: true })).results.length, 2);
+  assert.equal(M.recordCount(p.o), 0);
+});
+
+for (const [title, both, born] of [['the numbers of a deleted one', true, (st) => st.birthtimeMs], ['the number of a deleted one, where creation times are 0,', false, () => 0]]) {
+  test('G18: a new project with ' + title + ' does not take over its record', () => {
+    const { r, p, record } = applied();
+    fs.renameSync(p.dir, p.dir + '-away');
+    const barn = project(r, 'barn');
+    if (both) r.put(barn.file, '{}\n');
+    usedNumbers(record, barn.dir);
+    patched('statSync', (real) => (...a) => { const st = real(...a); if (st) st.birthtimeMs = born(st); return st; }, () => M.sync(barn.o));
+    assert.deepEqual(off(barn.file), [PT], 'the user deleted nothing here');
+    assert.equal(M.recordCount(p.o), 2);
+  });
+}
+
+test('G18: a project put back from a copy is not taken for a deleted one that had its number', () => {
+  const r = R.rig({ mode: 'on' });
+  const [a, b] = ['app', 'barn'].map((n) => project(r, n));
+  for (const x of [a, b]) M.sync(x.o);
+  fs.rmSync(b.dir, { recursive: true });
+  fs.cpSync(a.dir, a.dir + '-copy', { recursive: true });
+  fs.rmSync(a.dir, { recursive: true });
+  fs.renameSync(a.dir + '-copy', a.dir);
+  usedNumbers(M.resolvePaths(a.o).record, a.dir, b.dir);
+  M.restore(a.o);
+  assert.equal(fs.existsSync(a.file), false, 'its own entry is on record and taken back');
+});
+
+for (const numbers of ['new', 'the old']) {
+  test('G18: what the user deletes in a project that was put back from a copy stays deleted, with ' + numbers + ' numbers', () => {
+    const { p, record } = applied();
+    edit(record, (e) => { e.applied.at = new Date(Date.now() - 3600e3).toISOString(); });
+    fs.cpSync(p.dir, p.dir + '-copy', { recursive: true });
+    fs.rmSync(p.dir, { recursive: true });
+    fs.renameSync(p.dir + '-copy', p.dir);
+    if (numbers === 'the old') usedNumbers(record, p.dir);
+    M.sync(p.o);
+    fs.writeFileSync(p.file, '{}\n');
+    M.sync(p.o);
+    assert.deepEqual(off(p.file), []);
+    assert.equal(M.recordCount(p.o), 0);
+  });
+}
+
+test('G18: a record without the folder\'s number goes by its age', () => {
+  const { r, p, record } = applied();
+  edit(record, (e) => { delete e.applied.rootId; e.applied.at = new Date(Date.now() - 3600e3).toISOString(); });
+  const moved = p.dir + '-old';
+  fs.renameSync(p.dir, moved);
+  project(r);
+  assert.equal(M.restore(p.o).ok, false, 'nothing was restored, so nothing may say so');
+  assert.equal(M.restore(at(p, moved)).ok, true);
+  assert.equal(fs.existsSync(local(moved)), false);
 });
 
 for (const [name, mod, entry] of DIETS) {

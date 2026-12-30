@@ -14,11 +14,11 @@ is `cheaper@0.4.2`.
   longer loses its undo record, a restore made during the first scan is no longer undone, servers named by hooks and
   agents are no longer switched off, `keep` refuses a name that means nothing, and history that cannot be read no longer
   counts as unused. From the second review: `cheaper uninstall` keeps the `cheaper` command while entries are left in a
-  project, because only `restore` can take them back; `restore` finds a renamed project even when a new folder has its old
-  path, and never takes a volume that is not mounted for a restored one; `restore --forget-missing` names what it leaves
-  behind; a sync that could not restore a project says so; a failed write leaves no copy of your settings file; each
-  project keeps its own backups; and MCP sizes count each tool name once. See the review sections of the two docs in
-  `docs/plugin/`.
+  project, because only `restore` can take them back; `restore` finds a renamed project even when a new folder has its
+  old path, and never takes a volume that is not mounted for a restored one; a project that was deleted and cloned again
+  starts afresh, on Linux too; `restore --forget-missing` names what it leaves behind; a sync that could not restore a
+  project says so; a failed write leaves no copy of your settings file; each project keeps its own backups; and MCP
+  sizes count each tool name once. See the review sections of the two docs in `docs/plugin/`.
 
 ### Added
 - **Rule compaction is a switch on the Features tab, on by default** (plugin 0.5.25). It uses your own tokens, edits

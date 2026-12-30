@@ -389,7 +389,6 @@ function removeEntries(p, diet, entry, drop) {
 // What the other diets noted as created by them in this file.
 function otherNotes(p, file) {
   const out = { createdFile: false, createdDir: false, createdKeys: new Set() };
-  const here = folderId(p.root);
   for (const name of RECORDS) {
     const record = path.join(p.cheaperDir, name);
     if (record === p.record) continue;
@@ -397,7 +396,7 @@ function otherNotes(p, file) {
     const projects = r.exists && r.ok && isObject(r.data.projects) ? r.data.projects : {};
     for (const entry of Object.values(projects)) {
       const a = entry && entry.applied;
-      if (!a || a.file !== file || !sameFolder(a.rootId, here)) continue;
+      if (!a || a.file !== file || !writtenIn(a, p.root)) continue;
       if (a.createdFile) out.createdFile = true;
       if (a.createdDir) out.createdDir = true;
       for (const k of a.createdKeys || []) out.createdKeys.add(k);
@@ -502,6 +501,17 @@ const folderIds = (root) => ({ rootId: folderId(root), dirId: folderId(path.join
 const number = (id) => String(id).split(':')[1];
 const sameFolder = (a, b) => !a || !b || number(a) === number(b);
 
+// Is the folder `dir` older than the entries on record in `a`? Linux file systems give the number of a deleted folder to
+// a new one, and only its age tells the two apart. Null when that is not known: Node then says 0, or the last change.
+function older(dir, a) {
+  let st;
+  try { st = fs.statSync(dir); } catch { return null; }
+  return st.birthtimeMs && st.birthtimeMs !== st.ctimeMs ? Math.floor(st.birthtimeMs) <= Date.parse(a.at) : null;
+}
+const writtenIn = (a, dir) => sameFolder(a.rootId, folderId(dir)) && older(dir, a) !== false;
+// The very folder, by device and number: true, false, or null when its age is not known.
+const itself = (a, dir) => (a.rootId && a.rootId === folderId(dir) ? older(dir, a) : false);
+
 // Does this settings file list an entry of the record? Null when the file cannot be read.
 function listsEntry(diet, a, file) {
   const r = readJson(file);
@@ -524,37 +534,43 @@ function moveEntry(rec, from, to) {
 
 // The record follows the folder, not the path. The caller saves `rec` (`status` does not).
 function adopt(p, diet, rec) {
-  const held = Object.entries(rec.projects).filter(([, e]) => e.applied).map(([root, entry]) => ({ root, entry, id: entry.applied.rootId }));
+  const held = Object.entries(rec.projects).filter(([, e]) => e.applied).map(([root, entry]) => ({ root, entry, a: entry.applied }));
   // Another folder is at a recorded path: the entry is put under a name that is no path, so it counts as a project that
   // is not there until its own folder is found. An empty folder may be a mount point: the project is just not there.
-  for (const { root, entry, id } of held) {
-    const now = folderId(root);
-    if (sameFolder(id, now) || (root !== p.root && rootState(root) === 'absent')) continue;
-    // The same project copied back from a backup or another disk has a new number, and its file still lists the entries.
-    const other = held.some((x) => x.root !== root && x.id && sameFolder(x.id, now));
-    if (!other && listsEntry(diet, entry.applied, entry.applied.file) !== false) continue;
-    rec.projects[root + ' (moved, folder ' + number(id) + ')'] = Object.assign({}, entry, { was: root });
+  for (const { root, entry, a } of held) {
+    if (writtenIn(a, root) || (root !== p.root && rootState(root) === 'absent')) continue;
+    // The same project copied back from a backup or another disk is a new folder, and its file still lists the entries.
+    const other = held.some((x) => x.a !== a && x.a.rootId && writtenIn(x.a, root));
+    if (!other && listsEntry(diet, a, a.file) !== false) continue;
+    const name = root + ' (moved, folder ' + (number(a.rootId) || 'unknown');
+    let key = name + ')';
+    for (let n = 2; rec.projects[key]; n++) key = name + ', ' + n + ')';
+    rec.projects[key] = Object.assign({}, entry, { was: root });
     delete entry.applied;
   }
   // Its own folder is at the old path again: whichever project this command runs in, the entry goes back there.
   for (const [key, entry] of Object.entries(rec.projects)) {
-    const now = entry.was && entry.applied && folderId(entry.was);
-    if (now && sameFolder(entry.applied.rootId, now) && !(rec.projects[entry.was] || {}).applied) moveEntry(rec, key, entry.was);
+    if (!entry.was || !entry.applied || !exists(entry.was) || (rec.projects[entry.was] || {}).applied) continue;
+    if (writtenIn(entry.applied, entry.was)) moveEntry(rec, key, entry.was);
   }
   const own = rec.projects[p.root];
   const file = settingsFile(p);
   const ids = folderIds(p.root);
   if (own && own.applied) {
     const a = own.applied;
-    if ((a.rootId !== ids.rootId || a.dirId !== ids.dirId) && listsEntry(diet, a, file)) Object.assign(a, ids);
+    const differs = a.rootId !== ids.rootId || a.dirId !== ids.dirId || older(p.root, a) === false;
+    if (differs && listsEntry(diet, a, file)) Object.assign(a, ids, { at: new Date().toISOString() });
     return;
   }
-  if (!ids.dirId) return;
   for (const [root, entry] of Object.entries(rec.projects)) {
     const a = entry.applied;
-    if (!a || !a.dirId || !sameFolder(a.dirId, ids.dirId)) continue;
-    // A number can be used again, so more must fit: the entries, or both folders on the same device.
-    if (!listsEntry(diet, a, file) && !(a.dirId === ids.dirId && a.rootId === ids.rootId)) continue;
+    if (!a) continue;
+    // The very folder counts also when the user deleted the entries or all of `.claude`. Where its age is not known,
+    // `.claude` must have its old number too. On a volume that got another device number, or for a project put back from
+    // a copy, it is the same `.claude` and an entry in it.
+    const same = itself(a, p.root);
+    if (!(same === null ? ids.dirId && a.dirId === ids.dirId : same)
+      && !(a.dirId && ids.dirId && sameFolder(a.dirId, ids.dirId) && listsEntry(diet, a, file))) continue;
     Object.assign(a, ids, { file });
     moveEntry(rec, root, p.root);
     return;
@@ -575,7 +591,8 @@ function removeEverywhere(p, diet, rec, names, forgetMissing) {
     if (!entry.applied) continue;
     const items = diet.items(entry.applied).filter((x) => !names || names.includes(x.name));
     if (!items.length) continue;
-    const state = rootState(root);
+    let state = rootState(root);
+    if (state === 'absent' && itself(entry.applied, root) !== false) state = 'there';   // empty, and no mount point
     if (state === 'absent' && forgetMissing) {
       delete entry.applied;
       if (entry.was) delete rec.projects[root];
@@ -586,7 +603,7 @@ function removeEverywhere(p, diet, rec, names, forgetMissing) {
     if (state === 'there') why = removeEntries(p, diet, entry, new Set(items.map(itemId)));
     else if (state !== 'absent') why = 'the project folder cannot be read (' + state + ')';
     else {
-      why = (entry.was ? 'another folder is at its path now' : 'the project folder is not there (renamed, moved, deleted or not mounted)')
+      why = (entry.was && exists(entry.was) ? 'another folder is at its path now' : 'the project folder is not there (renamed, moved, deleted or not mounted)')
         + '. If it was renamed or moved, run `' + diet.command + ' restore` inside it; if it is gone for good, run `'
         + diet.command + ' restore --forget-missing`';
     }
