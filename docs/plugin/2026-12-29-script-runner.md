@@ -136,11 +136,16 @@ a command and waits for it, the answer for a run that was cut short, the instruc
 and no instruction for an agent of the session. With 0.5.34 a features file that holds a byte that is not UTF-8 counts as
 damaged in the hook too, as it does in the Features list: off, unless the variable says otherwise.
 
-Tests, read by name from CI (Linux) at `ca34afd2`: 2,598 CLI tests, 2,596 passed, among them the nine added in 0.5.32 and
-the switch's shared table with the cases of 0.5.34; one skipped, one failed. The one that failed is in
-`rule_compact_hook.test.js`, belongs to spec 014, and has failed the same way since `893b8fc4`, before these commits. Not
-run when this was written: the gateway tests (CI skips them while the CLI step is red; their last run, at `fe1d0755`, was
-green), the same CLI tests on a Mac, and the planted faults (`reviews/mutations.js`).
+Tests, all in CI on Linux:
+
+- At `aae67d14`, which holds both versions, the CLI step and the gateway step passed. The gateway step asks the registry and
+  the hook the same table of cases, those of 0.5.34 included.
+- The nine tests added in 0.5.32 were read by name at `ca34afd2`: passed. One test failed there, in
+  `rule_compact_hook.test.js`. It belongs to spec 014, had failed since `893b8fc4` and was fixed by that thread in
+  `aae67d14`; while it was red, CI skipped the gateway tests.
+- The browser test `tests/e2e/features-tab.spec.js`, which could not be run on the owner's machines, passed at `fe1d0755`,
+  after T001 to T005: 30 of 30 (six tests in five projects).
+- Not run when this was written: the planted faults (`reviews/mutations.js`), and the added tests on a Mac.
 
 Seen with the real `claude` program (2.1.346, headless, temporary home) and a stand-in model on localhost that answers
 fixed text. This shows what reaches the model and what the shell tool gives back, not what a model would choose.
@@ -165,6 +170,7 @@ cases, three planted failures; the wait ran from a script file with the same lin
 names, three tool calls, and `git status --porcelain` empty afterwards. The sentences for a shell tool without the
 background option and for the tool's own notice were added after that run.
 
-**Not verified:** the same in the desktop app and in an interactive terminal, apart from that live run; the helper with
-the new text as its own file; a session that chooses to hand off. An installed copy, the owner's Mac included, changes
-only with the next `cheaper install`.
+**Not verified:** the same in the desktop app and in an interactive terminal, apart from that live run; the helper with the
+new text as its own file; a session that chooses to hand off; what the shell tool gives back on Linux and Windows (the
+client was run on macOS only). On Windows no test of this feature runs at all: that CI job covers the launcher and two
+parity gates. An installed copy, the owner's Mac included, changes only with the next `cheaper install`.

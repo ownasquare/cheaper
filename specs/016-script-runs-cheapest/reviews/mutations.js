@@ -1,5 +1,5 @@
 'use strict';
-// The planted faults of tasks.md (T001, T002, T004) and one for each test that the max review added (M1 to M14 in
+// The planted faults of tasks.md (T001, T002, T004) and one for each test that the max review added (M1 to M15 in
 // max-checklist.md): each is put into the source, the named tests run, at least one must fail, and the source is
 // restored. The same tests must pass first, without a fault. T005's three faults belong to pytest and are not here.
 // Run from the root of a throwaway copy (heavy-run makes one). `--check` only checks the anchors.

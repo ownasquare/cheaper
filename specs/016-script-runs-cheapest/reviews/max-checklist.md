@@ -94,10 +94,14 @@ in a real but narrower case; P3 a test or doc gap; P4 wording.
     cover FR-001 to FR-015 apart from the gaps M5 to M8. They do not show that a session chooses to hand off (SC-001).
   - CI at `af111fbb`, read by name: 2,597 CLI tests, 2,595 passed, among them the nine new ones; one skipped; one failed,
     `rule_compact_hook.test.js:173`, the same as at `e3324a0a` before the fixes and first at `893b8fc4`. Not 016's: for
-    `"overrides": []` the idle-chat advisor's reader (`thrift.js:180` at `73ae61ff`) says on and the guard's says off. Fix
-    there: treat a list as unusable. While it is red, CI skips the gateway tests and the browser suite.
+    `"overrides": []` the idle-chat advisor's reader (`thrift.js:180` at `73ae61ff`) said on and the guard's said off. Its
+    own thread fixed it in `aae67d14`. While it was red, CI skipped the gateway tests and the browser suite.
   - CI at `ca34afd2`, with M15: 2,598 tests, 2,596 passed, among them the shared table with its new cases and the check of
     the plugin's digest; the same one failed.
+  - CI at `aae67d14`, with everything of this review: the CLI step and the gateway step passed. The browser suite was
+    still running when this was written.
+  - The browser test that the parent could not run on its machines passed in CI at `fe1d0755`, after T001 to T005: 30 of
+    30. The Windows job runs no test of this feature.
 
 ## Promises against proof
 
@@ -122,7 +126,7 @@ in a real but narrower case; P3 a test or doc gap; P4 wording.
 - [x] C2 `spec.md` Reviews table records that this pass ran
 - [x] C3 everything on `origin/dev`, read back
   - `af111fbb` and `ca34afd2` were read back from `origin/dev`, each with its plugin version and the digest computed from
-    the files. Still to run by the coordinating thread: the gateway tests, and `mutations.js` in a throwaway copy.
+    the files. Still to run by the coordinating thread: `mutations.js` in a throwaway copy.
 
 ## Findings
 
