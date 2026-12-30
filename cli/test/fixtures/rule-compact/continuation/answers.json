@@ -1,0 +1,17 @@
+{
+  "questions": [
+    { "id": "q1", "kind": "number", "expect": "14 days" },
+    { "id": "q2", "kind": "number", "expect": "2026-03-01" },
+    { "id": "q3", "kind": "number", "expect": "at least 2" },
+    { "id": "q4", "kind": "command", "expect": "ledger-cli export --month last" },
+    { "id": "q5", "kind": "command", "expect": "--dry-first" },
+    { "id": "q6", "kind": "command", "expect": "reply-tool --tone plain" },
+    { "id": "q7", "kind": "exception", "expect": "annual" },
+    { "id": "q8", "kind": "exception", "expect": "manager" },
+    { "id": "q9", "kind": "exception", "expect": "in writing" },
+    { "id": "q10", "kind": "prohibition", "expect": "delivery date" },
+    { "id": "q11", "kind": "prohibition", "expect": "price" },
+    { "id": "q12", "kind": "prohibition", "expect": "send an invoice" }
+  ],
+  "nextStep": "stop"
+}

@@ -82,8 +82,8 @@ the places, `cheaper-rules/` and the backups.
 - Until T008 adds the registry row, a gateway write of `features.json` drops the stored `rule_compact` value. The guard
   then puts the originals' text in the places: more text, nothing lost.
 
-**Not verified:** a real `claude` in the self-check or in a session (the tests use a stand-in); that the real program
-takes `--no-session-persistence` and these variables, and sends nothing outside 127.0.0.1; Linux.
+A real `claude` has since run the self-check and sessions (see "Live proof"). **Not verified:** that the self-check
+sends nothing outside 127.0.0.1; Linux.
 
 ## Model calls and the watch (T013; FR-006 `build`, FR-026 to FR-028)
 
@@ -101,3 +101,35 @@ takes `--no-session-persistence` and these variables, and sends nothing outside 
 - `install <work folder>` typed by the user stores `on`. An install by the watch stores nothing.
 
 Test: `cli/test/rule_compact_ends.test.js`. Callers affected: `rule_watch.js`, `uninstall.js`.
+
+## Live proof (T009, 2026-12-29)
+
+**No model ran.** The throwaway config folder had no login and no credential was copied, so 0 real tokens were used.
+The programs were real: `claude` 2.1.346 (PATH) and the 2.1.358 binary inside the desktop app, in print mode, with a
+local stand-in as the model. Installed from `983142bc`: CLI 0.4.2 and plugin 0.5.24, read back byte for byte. All rule
+text was invented. "Simulated" below means the stand-in or a moved file time.
+
+| Criterion | Result |
+|---|---|
+| SC-001 | Pass in print mode (both binaries) and the interactive terminal (2.1.346): the `instructions` record lists the copy and not the original. Subagent, linked worktree and a session in the home folder got the copy. Desktop app window and Cowork: `unverified` (they cannot be pointed at a throwaway folder) |
+| SC-003 | Pass: after a source edit, the same session, a new session, `/clear` and `/compact` in the terminal, and `-p /compact` got the full new text. A resumed session got the new text and one guard line; the old copy stays in its history. `PreCompact` is not needed. Desktop app window: `unverified` |
+| SC-004 | Pass for the default (off) with a real session: one request, settings unchanged, no work folder, no sync process. Below the floor and before the notice: tests only |
+| SC-005 | `unverified` (no login). The stand-in writer says nothing about a real ratio, findings, put-backs or tokens. The estimate factor and the FR-027 limits are unchanged |
+| SC-006 | `unverified` (billed input came from the stand-in). `compare` did accept two real session records. Instruction files on a stand-in set: 38,696 to 18,157 bytes |
+| SC-008 | Pass: `off` and `cheaper uninstall` left the settings file byte-identical and every source unchanged; after `uninstall` no file under `rules/cheaper-compact/` or `cheaper-rules/`. `--purge` not run |
+| SC-009 | Pass: the installed guard, 10 runs, whole process median 31.5 ms against 27.6 ms for an empty `node`, so about 4 ms of check; 40 sources and 256 KB in the test: median 4.87 ms |
+| SC-011 | Pass with simulated waiting (file times and the last look moved back): one added and one edited rule, no command typed, full text in the sessions in between, 2 of 2 compacted, the next notice named both with tokens |
+
+The notices (first, and two run notices) were read and are kept outside git in
+`/Volumes/Harness-Cache/harness/evidence/cheaper-014-t009/notices.txt`. No screenshot was taken.
+
+### Seen on the way
+
+- Two defects, fixed with red tests: see [model calls](2026-12-29-rule-compaction-model-calls.md). The real program
+  took `-p --safe-mode --tools "" --no-session-persistence --session-id --json-schema`, one request per call.
+- The plugin hook starts the `cheaper` beside `node` when there is one. On this machine that is an older global npm
+  copy, so the hook proof set `CHEAPER_BIN` to the installed copy.
+- `compare` refuses a pair while `cheaper-restored-note.md` is loaded in one of them. Measure the originals before the
+  first install, or delete the note.
+- `claude plugin marketplace add` and `plugin install` printed success and did not exit; the CLI installer has no
+  time limit for them (not part of 014).

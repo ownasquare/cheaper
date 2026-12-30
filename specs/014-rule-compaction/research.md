@@ -50,7 +50,11 @@ The streaming case timed out on 2.1.346 and is claimed for 2.1.358 only.
 | Q9 | A copy starts with `paths:` frontmatter | Not loaded at start |
 | Q10 | A copy holds the source's text with `@./extra.txt` | **The imported text is not there, no error.** In the original's folder it is |
 
-**Not probed, so `unverified`:** a hook of an *installed* plugin; the desktop app's own window and streaming input with the second layout; a rules folder that is a symlink;  Cowork sessions, where the docs say that imports in user files ask for approval; `resume`, `clear` and `compact`; subagents; Linux.
+**T009 (2026-12-29), real `claude` 2.1.346 and the app's 2.1.358 binary in print mode, stand-in model:** a hook of the
+installed plugin ran and showed its notice; `resume`, `clear` (terminal), `compact` (terminal and `-p`) and a subagent
+behaved (a resumed history keeps the old copy); the `instructions` record has `attachment.files` and no other key.
+**Still `unverified`:** the desktop app's own window and its streaming input; a rules folder that is a symlink (install
+refuses it); Cowork sessions, where the docs say that imports in user files ask for approval; Linux; any real model.
 
 The transcript's `instructions` record holds an `attachment.files` list with `path`, `type` and `content`, and the imported copies are listed there by their own path. So "what loaded" can be read by path and length, without the text.
 
