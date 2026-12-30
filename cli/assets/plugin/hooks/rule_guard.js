@@ -197,7 +197,7 @@ function sourceRefusal(home, file, rule) {
 
 // FR-020: user-level files of the harnesses that are watched and never built, under the home folder.
 const HARNESS_FILES = [
-  ['codex', '.codex/AGENTS.md'], ['grok', '.grok/AGENTS.md'], ['pi', '.pi/AGENTS.md'],
+  ['codex', '.codex/AGENTS.md'], ['codex', '.codex/AGENTS.override.md'], ['grok', '.grok/AGENTS.md'], ['pi', '.pi/AGENTS.md'],
   ['copilot', '.copilot/AGENTS.md'], ['gemini', '.gemini/GEMINI.md'], ['opencode', '.config/opencode/AGENTS.md'],
 ];
 

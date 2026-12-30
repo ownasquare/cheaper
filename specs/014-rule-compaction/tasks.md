@@ -111,9 +111,10 @@ Ticked 2026-12-30: T006 and T007, on the run of 568 of 568 (commit `48a2c993`) a
   - 2026-12-30: source, test and doc written; ships report only (`FOLDER_SWAP` false) until the by-hand run sees the edit
     in the same session. Not ticked: the tests were not run by the writer, and P10, P11, P14 and the edit are `unverified`.
     When the gate is turned on, the `report only` pin for a project `AGENTS.md` in `rule_compact.test.js` changes.
-- [ ] **T015** [after T009] (FR-020) One more harness, Codex CLI first. Files: `specs/014-rule-compaction/research.md` (R4), then a small spec addition; code only after both questions have a yes. Test: N/A (research only; the tests come with the tasks it leads to).
+- [x] **T015** [after T009] (FR-020) One more harness, Codex CLI first. Files: `specs/014-rule-compaction/research.md` (R4), then a small spec addition; code only after both questions have a yes. Test: N/A (research only; the tests come with the tasks it leads to).
   - Find out, with a throwaway home and a local stand-in server: does an `AGENTS.override.md` replace `AGENTS.md` in a full session, and can something that runs before the file is read replace an outdated one in the same session?
   - Done when: both answers stand in R4 with version numbers. Two yes: write the tasks. Otherwise it stays watched and reported, and `status` says why.
+  - 2026-12-30: answered in R4 (`e37dffbc`, `e3324a0a`): the override replaces the file, no hook can refresh it in the same session, so no tasks follow. `status` says why; that line was probed in a temporary home and its test is queued, not run.
 
 | Requirement | Task | Requirement | Task |
 |---|---|---|---|

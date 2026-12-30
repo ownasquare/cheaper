@@ -1,5 +1,10 @@
 # Rule compaction: status and compare (spec 014, T003)
 
+**Codex (T015, 2026-12-30).** An `AGENTS.override.md` replaces `AGENTS.md`, but no hook can refresh it before the
+same session reads it (`specs/014-rule-compaction/research.md` R4). Codex therefore stays watched only: the watched list
+now names both files (`HARNESS_FILES` in `rule_guard.js`, read by the watcher and the plugin notice), and
+`cheaper rules compact status` says why. Test: the override case in `cli/test/rule_compact_hook.test.js`.
+
 Source: `cli/src/rule_compact.js`, routed by `cheaper rules compact` in `cli/bin/cheaper.js`. Tests:
 `cli/test/rule_compact.test.js`. Checks of a shorter copy: [ledger](2026-12-29-rule-compaction-ledger.md) and the
 work folder (`cli/src/rule_work.js`).

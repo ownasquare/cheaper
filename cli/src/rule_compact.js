@@ -996,6 +996,10 @@ function renderStatus(s) {
     const since = f.state === 'same' ? 'unchanged' : f.state;
     out.push(`    ${f.path}  ${f.bytes} bytes (measured), ${since} since the last look` + c.dim('  watched only, never compacted'));
   }
+  if (s.others.length) {
+    out.push(c.dim('  Why watched only: no other harness has been shown to both leave the original out and see an edit before it reads the file.'),
+      c.dim('  In Codex an AGENTS.override.md replaces AGENTS.md, but no hook can refresh it within the session.'));
+  }
   for (const n of s.notes) out.push('  ' + n);
   if (s.handRemoved) out.push('  an entry of Cheaper\'s was removed from your settings by hand; run `cheaper rules compact off` to restore the rest');
   out.push(`  left out by the rule diet: ${s.leftOut.files} file(s), ${s.leftOut.bytes} bytes (on disk)`);
@@ -1087,4 +1091,4 @@ function run(argv, opts) {
   process.exitCode = 1;
 }
 
-module.exports = { run, preflight, status, compare, refusal, loadedFiles, install, off, settle, selfCheck, restore: restoreAll, drop, folderBroken };
+module.exports = { run, preflight, status, compare, refusal, loadedFiles, install, off, settle, selfCheck, restore: restoreAll, drop, folderBroken, renderStatus };

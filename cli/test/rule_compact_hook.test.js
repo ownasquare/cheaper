@@ -222,3 +222,13 @@ test('another harness file is named in the notice when it is new or changed, and
   w.t.now += DAY + HOUR;
   assert.match(told(w.start()), /AGENTS\.md \(changed, 14 bytes\)/);
 });
+
+// T015: Codex loads an override in place of AGENTS.md, and `status` says why nothing is compacted there.
+test('a Codex override is watched too, and status says why it is watched only', (t) => {
+  const w = hooked(t);
+  put(path.join(w.home, '.codex', 'AGENTS.override.md'), 'invented\n');
+  const status = RC.status(w.o);
+  assert.deepStrictEqual(status.others.map((f) => [f.harness, path.basename(f.path)]), [['codex', 'AGENTS.override.md']]);
+  assert.match(RC.renderStatus(status), /Why watched only: no other harness/);
+  assert.doesNotMatch(RC.renderStatus({ ...status, others: [] }), /Why watched only/);
+});
