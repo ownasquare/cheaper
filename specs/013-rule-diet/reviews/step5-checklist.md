@@ -237,3 +237,15 @@ path out and when), the only place where one feature's file decides what the oth
 one known way to lose a rule (S5) and no test over both ends (S7). The pass should read spec 014 FR-016 with 013's
 FR-010 to FR-014 and judge whether the contract says enough, above all what a reader of the record may assume about
 `copies`. If it cannot judge that from the spec text alone, it should say so and not count.
+
+## H. Runs after the review (2026-12-30, session under the coordinator)
+
+These replace the "not run" lines above for `8fafedc6` and `146ae263`.
+
+- Mutation rows `T014|S1|S2|changed path|cli takes compaction|G1 |G8 ` at `2564d810`: source 93 tests, 0 red;
+  17 of 17 changes noticed (heavy-run 20261230T123820-91033). All 110 rows were not run in one pass; 100 of 100
+  were noticed at `d544b8a4`.
+- CI on Linux at `f170c8a8` (run 52835526228): 2,598 tests, 2,596 pass, 1 fail. The T014 tests (the reviewer's four
+  among them), the both-ends test and the two `uninstall cli` tests pass. The failure is
+  `cli/test/rule_compact_hook.test.js:144`, "the switch: hook, guard and CLI give the same answer", not a diet test.
+  CI (Windows) at the same commit passed.
