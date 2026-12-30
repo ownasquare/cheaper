@@ -110,6 +110,16 @@ const LIST = [
   ['T014 held names', RULE, " === 'candidate' || held(r))", " === 'candidate')", /^T014: an exclusion made before/, T14],
   ['T014 both go', CORE, "items.filter((x) => lost.has(x.name)).map(itemId)", "gone.map(itemId)", /^T014: a line the user removed/, T14],
   ['T014 own entry', CORE, "add = add.filter((x) => !x.copy || mine.has(x.name));", "", /^T014: the user's own exclusion/, T14],
+  // review step 5: T014 lines that had no row, and its two fixes (S1, S2)
+  ['T014 survivor copy', RULE, "      if (copy && left.has(copy)) copies[n] = copy;\n", "", /^T014: keeping another rule/, T14],
+  ['T014 healed is not held', RULE, "!HEAL.includes(verdicts[r.name]) && a.paths[", "a.paths[", /^T014: restore, keep and a sign of use/, T14],
+  ['T014 unread record', RULE, "if (!r.ok || !isObject(sources)) {", "if (false) {", /^T014: a compaction record that cannot be read/, T14],
+  ['S2 unusable sources', RULE, "if (!r.ok || !isObject(sources)) {", "if (!r.ok) {", /^T014: a compaction record that cannot be read/, T14],
+  ['S1 own name', RULE, "[a.paths[i], ownOf(a.copies, n)]", "[a.paths[i], a.copies && a.copies[n]]", /^T014: a rule called like a built-in/, T14],
+  ['S1 own name, unread record', RULE, "(name) => ownOf(held, name) || null", "(name) => (held || {})[name] || null", /^T014: a rule called like a built-in/, T14],
+  ['T014 copy on record', RULE, "    if (x.copy) { a.copies = Object.assign({}, a.copies, { [x.name]: x.value }); return; }\n", "", /^T014: a rule with a copy is excluded at both paths/, T14],
+  ['T014 subfolder', RULE, "...`${name}.md`.split('/')", "`${name}.md`.replace(/\\//g, '-')", /^T014: a rule in a subfolder/, T14],
+  ['T014 both ends', RULE, "path.join(p.rulesDir, 'cheaper-compact', 'rules', ...", "path.join(p.rulesDir, 'cheaper-compact', ...", /^T014: both ends/, T14],
   // lines that no test held
   ['status worktree, rules', RULE, "    p.folders = new Set(folders(p));\n", "", /status counts a removed worktree: rule diet/],
   ['status worktree, MCP', MCP, "    p.folders = new Set(folders(p));\n", "", /status counts a removed worktree: MCP diet/],

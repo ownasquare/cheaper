@@ -98,9 +98,10 @@ Ticked 2026-12-30: T006 and T007, on the run of 568 of 568 (commit `48a2c993`) a
 
 ## Slice 4: later, each on its own
 
-- [ ] **T014** (FR-016) 013 leaves out the copy together with the original. Files: `cli/src/rule_diet.js`, `docs/plugin/2026-12-29-rule-diet.md`, `cli/test/rule_diet_apply.test.js`.
+- [x] **T014** (FR-016) 013 leaves out the copy together with the original. Files: `cli/src/rule_diet.js`, `docs/plugin/2026-12-29-rule-diet.md`, `cli/test/rule_diet_apply.test.js`.
   - Test: one entry, one write, both paths, for a rule excluded before and after the install; both go on restore, `keep` and healing; an old record is still read; names appear once in the line to the model.
   - Planted fault: write the second path in a second step. Done when: they pass, and nobody else holds `rule_diet.js` on the board.
+  - Done 2026-12-30 (`d544b8a4`, diets session): 290 of 290 tests of 16 affected files (heavy-run 20261230T102348-61386), 100 of 100 changes noticed, four of them T014's (20261230T102420-62011). The planted fault itself (a second write) was not run; the tests count the writes. `diet_core.js` changed too.
 - [ ] **T010** [after T009] (FR-019) Project and folder files. Files: `cli/src/rule_compact.js`, `PL/hooks/rule_guard.js` (places outside the config folder), `DOC`, `cli/test/rule_compact_folder.test.js` (new).
   - Test: a free sibling place that git ignores is used; a taken one, a tracked one and one that git would show are report only; the exclusion goes to the user settings with an absolute path and never to the project's; `off` removes the place and leaves the folder as it was; an edited original comes back in the same run.
   - By hand: research P10, P11 and P14 again with the installed copy, and an edit between two sessions, since the same-session rewrite was seen only for files in the config folder.

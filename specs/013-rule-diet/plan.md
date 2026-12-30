@@ -18,7 +18,8 @@
     "projects": {"/abs/root": {"at": "ISO", "history": {"sessions": 0, "days": 0, "readShare": 0},
       "verdicts": {"name": "used"}, "declined": ["name"],
       "applied": {"file": "/abs/root/.claude/settings.local.json", "names": ["name"], "paths": ["/abs/rules/name.md"],
-                  "sigs": {"name": "digest"}, "rootId": "device:inode", "dirId": "device:inode",
+                  "sigs": {"name": "digest"}, "copies": {"name": "/abs/rules/cheaper-compact/rules/name.md"},
+                  "rootId": "device:inode", "dirId": "device:inode",
                   "createdKey": true, "createdFile": false, "createdDir": false, "at": "ISO"}}}}
    ```
 
@@ -26,7 +27,9 @@
    again for a newer folder, so the folder must also be older than `at`, the time the entries were written. If it is not,
    its file must list an entry; where creation times are not known, both numbers will do too. `pending: true` is in
    `applied` while a write is under way. When another folder is at a recorded path, the entry moves to the key
-   `<path> (moved, folder <inode>)` with `was: <path>` until its own folder takes it back.
+   `<path> (moved, folder <inode>)` with `was: <path>` until its own folder takes it back. `copies` (014 FR-016, T014)
+   holds, for a name in `names`, the path of rule compaction's copy that was written beside the rule's own path; a
+   record from before T014 has none, and a CLI from before T014 does not read it.
 
    A rule is old enough if its birth time, change time or `firstSeen` is 7 days back, so a tool that rewrites the rules folder does not reset it.
 9. **Locks.** `rule-diet.lock` for the scan (pid and time; stale after 35 minutes or when the pid is gone). `rule-diet.write.lock` around each read-change-write of record and settings (wait up to 5 s). Restore and keep raise `epoch`; a sync whose `epoch` moved, whose switch changed or whose `~/.cheaper` is gone writes nothing. Compare the settings text again right before the rename. Claude Code writing in that last instant is an accepted, stated risk: that change is lost.

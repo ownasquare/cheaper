@@ -364,3 +364,86 @@ test('T014: the user\'s own exclusion of a rule gets no copy from Cheaper', () =
   R.restore(p.o);
   assert.deepEqual(excluded(p.file), [r.rule('billing-steps')]);
 });
+
+// Review step 5 (2026-12-30). A copy's path that stays in a project's file after the record let go of it would keep
+// that rule out of the project for good, and `restore` would still say "restored".
+
+test('T014: keeping another rule leaves a copy on record, and restore then takes both paths back', () => {
+  const r = rig();
+  const p = r.project('shop');
+  installed(r, 'billing-steps', 'tone-notes');
+  R.sync(p.o);
+  assert.equal(excluded(p.file).length, 4);
+  R.keep('tone-notes', p.o);
+  assert.deepEqual(sorted(p.file), [place(r, 'billing-steps'), r.rule('billing-steps')].sort());
+  assert.deepEqual(appliedTo(r, p).copies, { 'billing-steps': place(r, 'billing-steps') });
+  assert.equal(R.restore(p.o).ok, true);
+  assert.ok(!fs.existsSync(p.file), 'no path of a copy stays behind');
+});
+
+test('T014: a compaction record that cannot be read changes nothing', () => {
+  // The last two parse, but rule compaction reads them as broken and leaves its copies in their places.
+  for (const body of ['{ not json', '[]', '{"sources": []}', '{}']) {
+    const r = rig();
+    const p = r.project('shop');
+    installed(r, 'billing-steps');
+    R.sync(p.o);
+    put(manifest(r), body);
+    assert.equal(writes(p.file, () => R.sync(p.o)), 0, body);
+    assert.deepEqual(sorted(p.file), bothOf(r), body);
+    assert.deepEqual(appliedTo(r, p).copies, { 'billing-steps': place(r, 'billing-steps') }, body);
+  }
+});
+
+test('T014: a rule called like a built-in property keeps its exclusion', () => {
+  const builtIn = (r) => fs.writeFileSync(r.rule('constructor'), '`alpha_one` `beta-two` `gammaThree`\n');
+  const r = rig();
+  builtIn(r);
+  const p = r.project('shop');
+  installed(r, 'billing-steps');
+  R.sync(p.o);
+  assert.equal(writes(p.file, () => R.sync(p.o)), 0);
+  assert.ok(excluded(p.file).includes(r.rule('constructor')));
+  assert.deepEqual(Object.values(R.loadRecord(R.resolvePaths(p.o)).projects)[0].declined || [], [], 'the user deleted nothing');
+  // The same name while compaction's record cannot be read: no path is made up for it.
+  const r2 = rig();
+  builtIn(r2);
+  const p2 = r2.project('shop');
+  R.sync(p2.o);
+  put(manifest(r2), '{ not json');
+  assert.equal(R.sync(p2.o).refused, undefined);
+  assert.equal(excluded(p2.file).length, 3);
+});
+
+test('T014: a rule in a subfolder gets its copy\'s path, and --forget-missing names every path', () => {
+  const r = rig();
+  put(r.rule('team/deploy-notes'), '`delta_four` `epsilon-five` `zetaSix`\n');
+  const p = r.project('shop');
+  const other = r.project('other');                 // made first: a new folder may get the number of a deleted one
+  installed(r, 'team/deploy-notes');
+  R.sync(p.o);
+  assert.ok(excluded(p.file).includes(path.join(r.rules, 'cheaper-compact', 'rules', 'team', 'deploy-notes.md')));
+  fs.rmSync(p.dir, { recursive: true });
+  const res = R.restore(Object.assign({}, other.o, { forgetMissing: true }));
+  assert.equal(res.results[0].action, 'forgotten');
+  assert.equal(res.results[0].entries.length, 4);
+  assert.ok(res.results[0].entries.some((x) => x.endsWith(place(r, 'team/deploy-notes'))));
+});
+
+// Both ends of 014 FR-016: the guard that loads the copies must find the diet's exclusion of one where the guard puts it.
+test('T014: both ends: the guard of rule compaction finds the copy left out where the diet excluded it', () => {
+  const guard = require('../assets/plugin/hooks/rule_guard');
+  const r = rig();
+  const p = r.project('shop');
+  const userSettings = path.join(r.claudeDir, 'settings.json');
+  const source = { path: r.rule('billing-steps'), sha: 'x', copySha: 'x' };
+  put(manifest(r), JSON.stringify({ version: 1, epoch: 1, settings: { file: userSettings, paths: [], hook: 'h' }, sources: { 'rules/billing-steps': source } }));
+  const env = { CLAUDE_PROJECT_DIR: p.dir, CHEAPER_LAYERS_DISABLE: '1', CHEAPER_FEATURES_FILE: path.join(r.home, 'none.json') };
+  const told = () => /in this project these rules do not apply/.test(guard.run({ configDir: r.claudeDir, env }).line);
+  put(p.file, JSON.stringify({ claudeMdExcludes: [r.rule('billing-steps')] }));
+  assert.equal(told(), true, 'the original alone: the guard says so');
+  fs.rmSync(p.file);
+  R.sync(p.o);
+  assert.deepEqual(sorted(p.file), bothOf(r));
+  assert.equal(told(), false);
+});
