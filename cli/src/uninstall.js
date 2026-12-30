@@ -275,28 +275,36 @@ function uninstallDiet(d, { alone } = {}) {
 // where the plugin and command stay and would otherwise offer to build again. Throws while originals stay excluded.
 function uninstallRuleCompact({ turnOff } = {}) {
   const base = require('./diet_core').basePaths({});
-  const root = path.join(base.claudeDir, 'cheaper-rules');
-  const record = path.join(root, 'manifest.json');
-  const places = path.join(base.claudeDir, 'rules', 'cheaper-compact');
   const runs = path.join(base.cheaperDir, 'rule-compact');
-  const found = fs.existsSync(root) || fs.existsSync(places) || fs.existsSync(runs);
   const RC = require('./rule_compact');
+  let found = fs.existsSync(runs);
   let restored = 0;
-  if (turnOff || fs.existsSync(record)) {
-    const r = turnOff ? RC.off({}) : RC.restore({});
-    if (!r.ok || fs.existsSync(record)) {
-      throw new Error('rule-compact -> NOT restored: ' + r.reason + '. Fix that and run `cheaper rules compact off`.');
+  let unstored;
+  // Every config folder that holds a set, not only the one this command runs with.
+  for (const claudeDir of new Set([base.claudeDir, ...RC.setDirs({})].map((d) => path.resolve(d)))) {
+    const root = path.join(claudeDir, 'cheaper-rules');
+    const record = path.join(root, 'manifest.json');
+    const places = path.join(claudeDir, 'rules', 'cheaper-compact');
+    found = found || fs.existsSync(root) || fs.existsSync(places);
+    const lost = RC.lost({ claudeDir });
+    if (turnOff || lost || fs.existsSync(record)) {
+      const r = turnOff ? RC.off({ claudeDir }) : RC.restore({ claudeDir });
+      if (!r.ok || fs.existsSync(record)) {
+        throw new Error(`rule-compact -> NOT restored in ${claudeDir}: ${r.reason}. Fix that and run \`cheaper rules compact off\`.`);
+      }
+      found = found || lost;
+      restored += r.restored.length;
+      unstored = unstored || r.unstored;
     }
-    restored = r.restored.length;
+    // No record from here on, so no settings entry: what is left (the one-day line, a stopped install) goes at once.
+    removePath(path.join(places, 'cheaper-restored-note.md'));
+    try { fs.rmdirSync(places); } catch { /* absent, or holds files that are not ours */ }
+    removePath(root);
   }
-  // No record from here on, so no settings entry: what is left (the one-day line, a stopped install) goes at once.
-  removePath(path.join(places, 'cheaper-restored-note.md'));
-  try { fs.rmdirSync(places); } catch { /* absent, or holds files that are not ours */ }
-  removePath(root);
   removePath(runs); // stores.json: the run list, the stamps and the work folders go with an uninstall
   if (!found) return { changed: false, msg: 'rule-compact -> (not installed by Cheaper)' };
   return { changed: true, msg: `rule-compact -> ${restored ? restored + ' original(s) load again' : 'leftover files removed'}`
-    + '; restart open Claude sessions' };
+    + `; restart open Claude sessions${unstored ? '; NOT stored as off: ' + unstored : ''}` };
 }
 
 const COMPONENTS = [
@@ -361,7 +369,8 @@ function uninstall({ components, purge } = {}) {
   // for that, so `uninstall plugin` leaves it loaded.
   if (keys.includes('cli') && !keys.includes('rule-compact')) {
     const claudeDir = require('./diet_core').basePaths({}).claudeDir;
-    if (fs.existsSync(path.join(claudeDir, 'cheaper-rules', 'manifest.json'))) {
+    const RC = require('./rule_compact');
+    if (fs.existsSync(path.join(claudeDir, 'cheaper-rules', 'manifest.json')) || RC.setDirs({}).length || RC.lost({})) {
       keys.push('rule-compact');
     }
   }

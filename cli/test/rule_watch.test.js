@@ -217,7 +217,11 @@ test('with the plugin gone nothing new is built, and a loaded set is still looke
     assert.strictEqual(w.calls().length, calls);
     fs.rmSync(path.join(w.claude, 'cheaper-rules'), { recursive: true, force: true });
     put(path.join(w.dir, 'watch.json'), JSON.stringify({ noticeAt: 1 }));
+    assert.strictEqual(WATCH.afterCommand('status', w.o), true, 'a set without its record is looked after');
+    const wired = read(w.settings);
+    put(w.settings, '{}');
     assert.strictEqual(WATCH.afterCommand('status', w.o), false, 'no loaded set: no look');
+    put(w.settings, wired);
     put(path.join(w.claude, 'plugins', 'installed_plugins.json'), '{"version":2,"plugins":{"adaptive-model-router@cheaper-local":[{}]}}');
     assert.strictEqual(WATCH.afterCommand('status', w.o), true);
   } finally {
@@ -409,4 +413,20 @@ test('a setting that comes to leave out a copy takes that source back at the nex
   await sync(w);
   assert.deepStrictEqual(w.installed(), ['rules/tone-notes']);
   assert.ok(!JSON.parse(read(w.settings)).claudeMdExcludes.includes(w.files['billing-steps']), 'the original loads again');
+});
+
+test('a look takes a set without its record back, and one with hooks switched off (FR-018)', async () => {
+  for (const spoil of [
+    (w) => fs.rmSync(path.join(w.claude, 'cheaper-rules'), { recursive: true }),
+    (w) => put(w.settings, JSON.stringify({ ...JSON.parse(read(w.settings)), disableAllHooks: true })),
+  ]) {
+    const w = world();
+    await sync(w);
+    assert.ok(w.installed().length);
+    spoil(w);
+    later(w, 2 * HOUR);
+    assert.match((await sync(w)).why, /^(record_lost|hooks_off)$/);
+    assert.strictEqual(JSON.parse(read(w.settings)).claudeMdExcludes, undefined);
+    assert.strictEqual(fs.existsSync(w.place('billing-steps')), false);
+  }
 });

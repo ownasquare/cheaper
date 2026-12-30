@@ -14,7 +14,7 @@ const path = require('path');
 const { c } = require('./util');
 const { readJson } = require('./tool_diet');
 const core = require('./diet_core');
-const { globRe, placeFor, folderPlace, folderSource, ownsPlace, noteWritten, storeDoc, sourceRefusal } = require('../assets/plugin/hooks/rule_guard');
+const { globRe, placeFor, folderPlace, folderSource, ownsPlace, noteWritten, storeDoc, sourceRefusal, hookBase } = require('../assets/plugin/hooks/rule_guard');
 
 const PLACES = 'cheaper-compact';
 const TARGET = 0.34;              // proposed (FR-021)
@@ -255,6 +255,9 @@ function status(opts) {
   const notes = copilot.length
     ? [`Copilot CLI also reads .claude/CLAUDE.md, so with a copy there it would see both texts: ${copilot.join(', ')}`] : [];
   if (p.platform === 'win32') notes.push('on Windows rule compaction only reports: nothing is built or loaded');
+  if (lost(o)) notes.push('the record of the swapped set is missing or cannot be read while your settings still hold it: run `cheaper rules compact off`');
+  const hooksOff = hooksOffIn(p, o);
+  if (hooksOff && readRecord(p)) notes.push(`hooks are switched off in ${hooksOff}, so no copy is kept up to date: the next look restores the originals`);
   const total = sum(files);
   const ratio = ratioOf(copies, source);
   return {
@@ -406,7 +409,10 @@ const layout = (p) => {
   };
 };
 const note = (p) => path.join(layout(p).places, NOTE);
-const hookCommand = (p) => `node "${layout(p).guard}"`;
+// The `echo` speaks when the guard cannot run at all (no `node`, or the folder gone): the model is then told to read.
+const hookCommand = (p) => `node "${layout(p).guard}" || echo "Cheaper rule compaction: its check did not run. `
+  + `Read now every file that claudeMdExcludes names in ${layout(p).settings}."`;
+const isOurs = (command, hook) => Boolean(command) && hookBase(command) === hookBase(hook);
 const placeKey = (p, file) => path.relative(p.claudeDir, file).split(path.sep).join('/').replace(/\.md$/, '');
 const sha = (x) => require('crypto').createHash('sha256').update(x).digest('hex');
 const folderKey = (file) => `folder/${sha(file).slice(0, 16)}/${path.basename(file, '.md')}`;
@@ -446,6 +452,91 @@ function readRecord(p) {
 }
 const writeRecord = (p, m) => putFile(layout(p).manifest, `${JSON.stringify(m, null, 2)}\n`);
 
+// ---- the second list (FR-018): what each config folder's set left out, kept outside that folder so that a record
+// that is deleted or damaged can be made again. One file per config folder.
+
+const setsDir = (p) => path.join(p.cheaperDir, 'rule-compact-sets');
+const setFile = (p) => path.join(setsDir(p), `${sha(path.resolve(p.claudeDir)).slice(0, 16)}.json`);
+
+function readSet(p) {
+  const d = readJson(setFile(p)).data;
+  return d && d.claudeDir && Array.isArray(d.paths) && typeof d.hook === 'string' && d.sources ? d : null;
+}
+
+function writeSet(p, m) {
+  const sources = Object.fromEntries(Object.entries(m.sources).map(([key, s]) => [key, {
+    path: s.path, sha: s.sha, bytes: s.bytes, copySha: s.copySha, folder: s.folder, madeDir: s.madeDir,
+  }]));
+  putFile(setFile(p), `${JSON.stringify({
+    claudeDir: path.resolve(p.claudeDir), hook: m.settings.hook, paths: ours(m),
+    createdKeys: m.settings.createdKeys, createdFile: m.settings.createdFile, sources,
+  }, null, 2)}\n`);
+}
+
+function forgetSet(p) {
+  fs.rmSync(setFile(p), { force: true });
+  try { fs.rmdirSync(setsDir(p)); } catch { /* holds other folders' lists, or absent */ }
+}
+
+// Every config folder that holds a set (FR-018a: an uninstall takes back all of them).
+function setDirs(opts) {
+  const p = paths(opts || {});
+  let names = [];
+  try { names = fs.readdirSync(setsDir(p)); } catch { return []; }
+  return names.map((n) => (readJson(path.join(setsDir(p), n)).data || {}).claudeDir).filter((d) => typeof d === 'string');
+}
+
+// What the settings file holds now of what Cheaper writes.
+function wiredIn(p) {
+  const r = readJson(layout(p).settings);
+  if (!r.exists || !r.ok) return { unreadable: r.exists || !r.ok, hook: false, excludes: [] };
+  const groups = (r.data.hooks && r.data.hooks.SessionStart) || [];
+  return {
+    unreadable: false,
+    hook: Array.isArray(groups) && groups.some((g) => (g.hooks || []).some((h) => isOurs(h.command, hookCommand(p)))),
+    excludes: Array.isArray(r.data.claudeMdExcludes) ? r.data.claudeMdExcludes : [],
+  };
+}
+
+const stillSet = (set, now) => Boolean(set) && (now.unreadable || now.hook || set.paths.some((x) => now.excludes.includes(x)));
+
+// The record is gone or cannot be read while something of the set stands in the settings.
+function lost(opts) {
+  const p = paths(opts || {});
+  const m = readRecord(p);
+  if (m && !m.bad) return false;
+  const now = wiredIn(p);
+  return now.hook || stillSet(readSet(p), now);
+}
+
+// FR-018: makes a missing or damaged record again from the second list. Returns why it cannot, or null.
+function recover(p) {
+  const m = readRecord(p);
+  if (m && !m.bad) return null;
+  const set = readSet(p);
+  const now = wiredIn(p);
+  if (stillSet(set, now)) {
+    writeRecord(p, {
+      version: 1, epoch: 1, checkedVersions: [],
+      settings: {
+        file: layout(p).settings, paths: set.paths, pending: [], hook: set.hook,
+        createdKeys: set.createdKeys, createdFile: set.createdFile,
+      },
+      sources: set.sources,
+    });
+    return null;
+  }
+  // Without the list, Cheaper's entries cannot be told from the user's own: nothing is taken out.
+  if (now.hook) {
+    return `${layout(p).settings} holds Cheaper's SessionStart hook, but ${m ? 'its record cannot be read' : 'no record of it is here'}. `
+      + 'Remove that hook by hand, and those of these claudeMdExcludes entries that name a rule file you want to load again: '
+      + `${now.excludes.join(', ')}`;
+  }
+  if (m) return `${layout(p).manifest} cannot be read; nothing was removed`;
+  if (set) forgetSet(p);
+  return null;
+}
+
 // ---- the stored choice (FR-002)
 
 function readStore(p) {
@@ -481,6 +572,15 @@ function foreignPlace(p, allowed) {
   return walk(layout(p).places);
 }
 
+// The settings file that switches the user's hooks off, so that no session runs the guard; null when none does.
+function hooksOffIn(p, o) {
+  const managed = managedFileOf(p, o);
+  return [layout(p).settings, managed].find((f) => {
+    const d = readJson(f).data || {};
+    return d.disableAllHooks === true || (f === managed && d.allowManagedHooksOnly === true);
+  }) || null;
+}
+
 // What refuses every install, whatever the file: asked before a model call is paid for, and again by the install.
 function setupRefusal(p, m, o) {
   const at = layout(p);
@@ -489,12 +589,10 @@ function setupRefusal(p, m, o) {
   for (const d of [p.claudeDir, path.dirname(at.places), at.places, at.root]) if (isLink(d)) return `${d} is a symlink`;
   const why = require('./rule_diet').unreadableReason(at.settings, HOOK_LIST);
   if (why) return why;
-  const managed = managedFileOf(p, o);
-  for (const f of [at.settings, managed]) {
-    const d = readJson(f).data || {};
-    if (d.disableAllHooks === true || (f === managed && d.allowManagedHooksOnly === true)) return `hooks are switched off in ${f}`;
-  }
+  const hooksOff = hooksOffIn(p, o);
+  if (hooksOff) return `hooks are switched off in ${hooksOff}`;
   if (m && m.bad) return `${at.manifest} cannot be read`;
+  if (!m && wiredIn(p).hook && !readSet(p)) return `${at.settings} holds Cheaper's hook without its record; run \`cheaper rules compact off\``;
   if (/^(1|true|yes|on)$/i.test(String(p.env.CHEAPER_LAYERS_DISABLE || '').trim())) return 'CHEAPER_LAYERS_DISABLE is set, so rule compaction is off';
   return readStore(p).ok ? null : `${p.features} cannot be read, so the choice cannot be stored`;
 }
@@ -560,7 +658,7 @@ function commit(p, item, checked, step) {
   if (!prior.ok) return { ok: false, reason: `${at.settings} is not readable` };
   const hook = hookCommand(p);
   const hooks = (prior.data.hooks || {});
-  const hooked = (hooks.SessionStart || []).some((g) => (g.hooks || []).some((h) => h.command === hook));
+  const hooked = (hooks.SessionStart || []).some((g) => (g.hooks || []).some((h) => isOurs(h.command, hook)));
   const created = [['claudeMdExcludes', prior.data.claudeMdExcludes], ['hooks', prior.data.hooks], ['hooks.SessionStart', hooks.SessionStart]]
     .filter(([, v]) => v === undefined).map(([k]) => k);
   const kept = (old && old.settings) || {};
@@ -586,7 +684,7 @@ function commit(p, item, checked, step) {
   putFile(verified, item.copy, at.root); step('verified');
   putFile(path.join(at.root, 'ledger', `${item.key}.json`), item.ledger || '{}\n', at.root); step('ledger');
   putFile(at.guard, fs.readFileSync(require.resolve('../assets/plugin/hooks/rule_guard'))); step('guard');
-  writeRecord(p, m); step('record');
+  writeRecord(p, m); writeSet(p, m); step('record');
   if (item.folder) noteWritten(at.root, item.key, sha(item.copy));
   // Beside the target for a folder place, which may be on another volume than the config folder.
   putFile(place, item.copy, item.folder ? undefined : at.root); step('place');
@@ -601,7 +699,7 @@ function commit(p, item, checked, step) {
   if (!hooked) {
     data.hooks = data.hooks || {};
     data.hooks.SessionStart = [...(data.hooks.SessionStart || []), { hooks: [{ type: 'command', command: hook }] }];
-  }
+  } else renewHook(data, hook);
   fs.mkdirSync(p.claudeDir, { recursive: true });
   if (!writeSettings(p, at.settings, data, prior)) return { ok: false, reason: `${at.settings} changed while it was being written` };
   step('settings');
@@ -609,6 +707,15 @@ function commit(p, item, checked, step) {
   m.settings.pending = m.settings.pending.filter((x) => x !== item.path);
   writeRecord(p, m); step('done');
   return { ok: true, key: item.key, settings: at.settings, paths: m.settings.paths, sourceBytes: item.bytes, copyBytes: bytes(item.copy) };
+}
+
+// An entry written by an earlier version of Cheaper is brought to today's command. True when it changed.
+function renewHook(data, hook) {
+  let changed = false;
+  for (const g of (data.hooks && data.hooks.SessionStart) || []) {
+    for (const h of g.hooks || []) if (isOurs(h.command, hook) && h.command !== hook) { h.command = hook; changed = true; }
+  }
+  return changed;
 }
 
 // ---- restore (FR-018) and hand removal
@@ -620,7 +727,7 @@ function removedByHand(m) {
   if (!r.ok) return false;
   const list = r.data.claudeMdExcludes || [];
   const groups = (r.data.hooks && r.data.hooks.SessionStart) || [];
-  const hooked = groups.some((g) => (g.hooks || []).some((h) => h.command === m.settings.hook));
+  const hooked = groups.some((g) => (g.hooks || []).some((h) => isOurs(h.command, m.settings.hook)));
   return !hooked || m.settings.paths.some((x) => !list.includes(x));
 }
 
@@ -646,7 +753,7 @@ function unwire(p, m) {
   if (Array.isArray(groups)) {
     const left = [];
     for (const g of groups) {
-      const keep = (g.hooks || []).filter((h) => h.command !== m.settings.hook);
+      const keep = (g.hooks || []).filter((h) => !isOurs(h.command, m.settings.hook));
       if (keep.length === (g.hooks || []).length) left.push(g);
       else { changed = true; if (keep.length) left.push({ ...g, hooks: keep }); }
     }
@@ -667,15 +774,16 @@ function stillWired(p, m) {
   if (!r.ok) return true;
   const list = r.data.claudeMdExcludes || [];
   const groups = (r.data.hooks && r.data.hooks.SessionStart) || [];
-  return ours(m).some((x) => list.includes(x)) || groups.some((g) => (g.hooks || []).some((h) => h.command === m.settings.hook));
+  return ours(m).some((x) => list.includes(x)) || groups.some((g) => (g.hooks || []).some((h) => isOurs(h.command, m.settings.hook)));
 }
 
 // The order: the originals' text into the places, then the settings, then read back, and only then the places go.
 function restore(p, o) {
   const step = o.step || (() => {});
+  const cannot = recover(p);
+  if (cannot) return { ok: false, reason: cannot };
   const seen = readRecord(p);
   if (!seen) return { ok: true, restored: [] };
-  if (seen.bad) return { ok: false, reason: `${layout(p).manifest} cannot be read; nothing was removed` };
   return locked(p, () => {
     const at = layout(p);
     const m = readRecord(p);
@@ -696,6 +804,7 @@ function restore(p, o) {
     step('note');
     for (const n of ['verified', 'ledger', 'written', 'guard.js']) fs.rmSync(path.join(at.root, n), { recursive: true, force: true });
     fs.rmSync(at.manifest, { force: true }); // last, so that a stopped restore can be run again
+    forgetSet(p);
     step('record');
     return { ok: true, restored: originals };
   });
@@ -790,6 +899,7 @@ function drop(files, opts) {
     m.settings.pending = m.settings.pending.filter((x) => !names.includes(x));
     m.epoch += 1;
     writeRecord(p, m);
+    writeSet(p, m);
     return { ok: true, dropped: names };
   });
 }
@@ -799,6 +909,39 @@ function folderBroken(p, s) {
   if (!s.folder) return false;
   const key = folderKey(s.path);
   return !ownsPlace(layout(p).root, key, s) || Boolean(gitRefusal(p, s.path));
+}
+
+// Every look, while a set is installed. With hooks switched off no session runs the guard, so the originals come back.
+// Else the guard and the hook entry are brought to this version and the guard's check is run from here.
+function upkeep(opts) {
+  const o = opts || {};
+  const p = paths(o);
+  const m = readRecord(p);
+  if (!m || m.bad) return { ok: !m };
+  const hooksOff = hooksOffIn(p, o);
+  if (hooksOff) return { ...restore(p, o), hooksOff };
+  const at = layout(p);
+  const got = locked(p, () => {
+    const code = fs.readFileSync(require.resolve('../assets/plugin/hooks/rule_guard'));
+    let held = null;
+    try { held = fs.readFileSync(at.guard); } catch { /* gone */ }
+    if (!held || !held.equals(code)) putFile(at.guard, code);
+    const { unreadableReason, writeSettings } = require('./rule_diet');
+    if (unreadableReason(at.settings, HOOK_LIST)) return { ok: false };
+    const prior = readJson(at.settings);
+    const hook = hookCommand(p);
+    if (!prior.exists || !isOurs(m.settings.hook, hook) || !renewHook(prior.data, hook)) return { ok: true };
+    if (!writeSettings(p, at.settings, prior.data, prior)) return { ok: false };
+    m.settings.hook = hook;
+    m.epoch += 1;
+    writeRecord(p, m);
+    writeSet(p, m);
+    return { ok: true };
+  });
+  require('../assets/plugin/hooks/rule_guard').run({
+    configDir: p.claudeDir, env: { ...p.env, CHEAPER_FEATURES_FILE: p.features }, managedFile: managedFileOf(p, o),
+  });
+  return got;
 }
 
 // Spec, "by hand": a removed entry means "I do not want this". T013's look calls this.
@@ -947,7 +1090,7 @@ async function install(dir, opts) {
   const fail = (reason, extra) => ({ ok: false, reason, ...extra });
   sweepNote(p, o.now || Date.now());
   let m = readRecord(p);
-  if (m && !m.bad && removedByHand(m)) {
+  if (lost(o) || (m && !m.bad && removedByHand(m))) {
     const r = restore(p, o);
     if (!r.ok) return fail(r.reason);
     m = null;
@@ -1111,4 +1254,4 @@ function run(argv, opts) {
   process.exitCode = 1;
 }
 
-module.exports = { exclusionsOf, managedFileOf, run, preflight, status, compare, refusal, loadedFiles, install, off, settle, selfCheck, restore: restoreAll, drop, folderBroken, renderStatus };
+module.exports = { exclusionsOf, managedFileOf, lost, upkeep, setDirs, run, preflight, status, compare, refusal, loadedFiles, install, off, settle, selfCheck, restore: restoreAll, drop, folderBroken, renderStatus };

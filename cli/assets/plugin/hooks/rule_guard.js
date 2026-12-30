@@ -135,6 +135,9 @@ function manifestOf(root) {
   }
 }
 
+/** The hook entry without the `echo` that speaks when the guard cannot run: the part that says it is Cheaper's. */
+const hookBase = (command) => String(command).split(' || ')[0];
+
 /** True only when the settings file shows that an entry of ours is gone. */
 function removedByHand({ file, paths, hook }) {
   const bytes = bytesOf(file);
@@ -143,7 +146,7 @@ function removedByHand({ file, paths, hook }) {
   try {
     const doc = JSON.parse(bytes.toString('utf8'));
     const excluded = new Set(doc.claudeMdExcludes || []);
-    const hooked = (doc.hooks?.SessionStart || []).some((g) => (g.hooks || []).some((h) => h.command === hook));
+    const hooked = (doc.hooks?.SessionStart || []).some((g) => (g.hooks || []).some((h) => h.command && hookBase(h.command) === hookBase(hook)));
     return !hooked || paths.some((p) => !excluded.has(p));
   } catch {
     return false;
@@ -329,7 +332,8 @@ function run({ configDir, env = process.env, managedFile = MANAGED } = {}) {
   return result;
 }
 
-module.exports = { run, stateOf, storeDoc, sourceRefusal, HARNESS_FILES, DEFAULT, globRe, placeFor, folderPlace, folderSource, ownsPlace, noteWritten };
+module.exports = {
+  hookBase, run, stateOf, storeDoc, sourceRefusal, HARNESS_FILES, DEFAULT, globRe, placeFor, folderPlace, folderSource, ownsPlace, noteWritten };
 
 if (require.main === module) {
   try {

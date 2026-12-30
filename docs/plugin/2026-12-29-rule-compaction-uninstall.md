@@ -49,3 +49,19 @@ Tests of these: `cli/test/rule_compact_ends.test.js`.
 `off()` answers `ok` for the restore alone and names a choice it could not keep in `unstored`. The command
 `cheaper rules compact off` reports that as a failure, as before. `uninstall rule-compact` now reports the restore and
 removes the one-day line and the run folder: such a store reads as off (FR-001), so nothing is built from it.
+
+## A set without its record, hooks off, a second config folder (max review M2, M3, M13, M16, 2026-12-30)
+
+Before: with `cheaper-rules/` deleted, `off` answered ok and every uninstall removed "leftover files" while the
+originals stayed excluded. Now:
+
+- `rule_compact.js` writes `~/.cheaper/rule-compact-sets/<digest of the folder>.json` with each set (stores.json row
+  `rule_compact_sets`). `recover()` makes a lost record again from it, inside every restore.
+- Without the list the command fails and names the settings file and its entries. It does not guess which are Cheaper's.
+- The hook entry is `node "<guard>" || echo "..."`. Entries are recognised by the part before ` || `, so an entry of an
+  earlier version is still Cheaper's, and a look rewrites it.
+- `upkeep()`, run by every look with a set: restores when the user's or managed settings switch hooks off, else
+  refreshes `guard.js` and runs its check.
+- `uninstall` goes through every config folder in the list.
+
+Tests: `rule_compact_install.test.js`, `rule_compact_uninstall.test.js`, `rule_watch.test.js`.

@@ -325,10 +325,14 @@ async function sync(opts) {
   if (isChild(x.p)) return no('child');
   tidy(x);
   const RC = require('./rule_compact');
+  // A record that was deleted or damaged by hand: everything comes back from the second list, as for a removed entry.
+  if (RC.lost(rcOptions(x))) return { ...no('record_lost'), restore: RC.off(rcOptions(x)) };
   // Spec, "by hand": an entry removed from the settings restores the rest and stores `off`.
   if (manifestOf(x.p)) {
     if (RC.settle(rcOptions(x)).removed) return no('removed_by_hand');
     if (stored(x.p) === 'off') return { ...no('restored'), restore: RC.off(rcOptions(x)) };
+    const kept = RC.upkeep(rcOptions(x));
+    if (kept.hooksOff) return { ...no('hooks_off'), restore: kept };
   }
   if (!switchOn(x)) return no('off');
   if (x.o.auto && x.now() - readState(x).lookAt < HOUR) return no('looked');
@@ -385,8 +389,9 @@ function afterCommand(command, opts) {
   if (command === 'rules' || command === 'uninstall' || isChild(x.p)) return false;
   tidy(x); // switched off with nothing loaded, no look ever starts
   const gone = pluginGone(x);
-  if (gone && !manifestOf(x.p)) return false;
-  const off = stored(x.p) === 'off' && Boolean(manifestOf(x.p));
+  const lost = require('./rule_compact').lost(rcOptions(x));
+  if (gone && !manifestOf(x.p) && !lost) return false;
+  const off = lost || (stored(x.p) === 'off' && Boolean(manifestOf(x.p)));
   if (!off) {
     if (!switchOn(x)) return false;
     const state = readState(x);

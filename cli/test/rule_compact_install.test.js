@@ -133,8 +133,9 @@ test('install: excludes, one hook and the copy; other keys, order, indent and mo
   assert.match(text, /^ {4}"theme"/m);
   assert.strictEqual(fs.statSync(w.settings).mode & 0o777, 0o640);
   assert.deepStrictEqual(settingsOf(w).claudeMdExcludes, ['/invented/mine.md', w.billing]);
-  const hook = `node "${path.join(w.claude, 'cheaper-rules', 'guard.js')}"`;
-  assert.deepStrictEqual(hooksOf(w), ['true', hook]);
+  const hook = hooksOf(w)[1];
+  assert.deepStrictEqual(hooksOf(w).length, 2);
+  assert.ok(hook.startsWith(`node "${path.join(w.claude, 'cheaper-rules', 'guard.js')}" || echo "`), hook);
   assert.match(read(w.place('billing-steps')), /Send billing-steps invoice day 3/);
   neverMissing(w, 'after install');
   assert.strictEqual(JSON.parse(read(path.join(w.home, '.cheaper', 'features.json'))).overrides.rule_compact, 'on');
@@ -342,4 +343,64 @@ test('a source whose copy a setting would leave out is refused (FR-016)', async 
     assert.match(r.reason, /leave out its copy/);
     assert.strictEqual(fs.existsSync(w.record), false);
   }
+});
+
+// M2, M16: a set whose record is deleted or damaged is taken back from the second list in ~/.cheaper.
+const setsDir = (w) => path.join(w.home, '.cheaper', 'rule-compact-sets');
+
+for (const [name, spoil] of [
+  ['deleted', (w) => fs.rmSync(path.join(w.claude, 'cheaper-rules'), { recursive: true })],
+  ['damaged', (w) => fs.writeFileSync(w.record, '{ broken')],
+]) {
+  test(`off with the record ${name}: every original loads again`, async () => {
+    const w = world();
+    assert.ok((await install(w, passed(w, w.billing))).ok);
+    assert.strictEqual(RC.lost(w.o), false);
+    spoil(w);
+    assert.strictEqual(RC.lost(w.o), true);
+    const r = RC.off(w.o);
+    assert.ok(r.ok, r.reason);
+    assert.strictEqual(read(w.settings), SETTINGS);
+    assert.strictEqual(fs.existsSync(w.place('billing-steps')), false);
+    assert.strictEqual(fs.existsSync(setsDir(w)), false);
+  });
+}
+
+test('without record and list the hook is noticed, the paths are named and nothing is changed', async () => {
+  const w = world();
+  assert.ok((await install(w, passed(w, w.billing))).ok);
+  fs.rmSync(path.join(w.claude, 'cheaper-rules'), { recursive: true });
+  fs.rmSync(setsDir(w), { recursive: true });
+  const before = read(w.settings);
+  const r = RC.off(w.o);
+  assert.strictEqual(r.ok, false);
+  assert.ok(r.reason.includes(w.settings) && r.reason.includes(w.billing) && r.reason.includes('/invented/mine.md'), r.reason);
+  assert.strictEqual(read(w.settings), before);
+});
+
+test('a guard that cannot run still leaves the model a line to read the files', async () => {
+  const w = world();
+  assert.ok((await install(w, passed(w, w.billing))).ok);
+  fs.rmSync(path.join(w.claude, 'cheaper-rules', 'guard.js'));
+  const got = require('child_process').spawnSync('/bin/sh', ['-c', hooksOf(w)[1]], { env: { PATH: path.dirname(process.execPath) }, encoding: 'utf8' });
+  assert.match(got.stdout, /did not run\. Read now every file/);
+  assert.ok(got.stdout.includes(w.settings), got.stdout);
+});
+
+test('a look brings an earlier hook entry and guard to today\'s, and with hooks off restores', async () => {
+  const w = world();
+  assert.ok((await install(w, passed(w, w.billing))).ok);
+  const guardFile = path.join(w.claude, 'cheaper-rules', 'guard.js');
+  const now = hooksOf(w)[1];
+  const earlier = now.split(' || ')[0];
+  for (const f of [w.settings, w.record]) put(f, read(f).split(JSON.stringify(now).slice(1, -1)).join(JSON.stringify(earlier).slice(1, -1)));
+  fs.writeFileSync(guardFile, '// an earlier guard\n');
+  assert.deepStrictEqual(hooksOf(w), ['true', earlier]);
+  assert.strictEqual(RC.settle(w.o).removed, false, 'the earlier entry is still Cheaper\'s');
+  assert.ok(RC.upkeep(w.o).ok);
+  assert.deepStrictEqual(hooksOf(w), ['true', now]);
+  assert.strictEqual(read(guardFile), read(require.resolve('../assets/plugin/hooks/rule_guard')));
+  put(w.o.managedFile, '{"allowManagedHooksOnly": true}');
+  assert.strictEqual(RC.upkeep(w.o).hooksOff, w.o.managedFile);
+  assert.strictEqual(read(w.settings), SETTINGS);
 });
