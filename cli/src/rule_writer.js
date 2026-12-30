@@ -47,7 +47,7 @@ const ANSWERS = {
     properties: { from: { type: 'integer' }, to: { type: 'integer' }, verdict: { type: 'string' }, quote: { type: 'string' } },
   },
 };
-const REVIEWER_SCHEMA = { type: 'object', required: ['judgements', 'planted'], properties: { judgements: ANSWERS, planted: ANSWERS } };
+const REVIEWER_SCHEMA = { type: 'object', required: ['file1', 'file2'], properties: { file1: ANSWERS, file2: ANSWERS } };
 
 // The first `claude` on the PATH, or null.
 function findClaude(env) {
@@ -188,8 +188,8 @@ async function build(dir, o) {
     const copySha = sha(read(dir, 'copy.md'));
     const judged = await ask({ system: REVIEWER_SYSTEM, schema: REVIEWER_SCHEMA, model: o.reviewModel || MODEL, input: read(dir, 'reviewer.md') });
     if (!judged.ok) return failed(judged);
-    const { judgements, planted } = judged.data;
-    put(dir, 'judgement.json', JSON.stringify({ id: judged.id, model: judged.model, copySha, judgements, planted }));
+    const { file1, file2, planted, judgements } = judged.data;
+    put(dir, 'judgement.json', JSON.stringify({ id: judged.id, model: judged.model, copySha, file1: file1 || planted, file2: file2 || judgements }));
     state = verify();
   }
   if (state.state === 'passed' || state.state === 'rejected' || state.state === 'dropped') {

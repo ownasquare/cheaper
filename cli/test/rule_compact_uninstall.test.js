@@ -79,7 +79,7 @@ function passed(w, source) {
   const answer = (e, verdict) => ({ from: e.from, to: e.to, verdict, quote: 'invoice' });
   put(path.join(dir, 'judgement.json'), JSON.stringify({
     id: 'reviewer-1', model: 'invented', copySha,
-    judgements: entries.map((e) => (e.how === 'moved' ? answer(e, 'background') : { ...answer(e, 'same'), quote: e.how === 'compacted' ? 'day 3' : undefined })),
+    judgements: entries.map((e) => (e.how === 'moved' ? answer(e, 'background') : { ...answer(e, 'same'), quote: e.how === 'compacted' ? 'invoice day 3' : undefined })),
     planted: W.plantedEntries().map((e) => answer(e, W.PLANTED.losses.includes(e.from) ? 'changed' : 'same')),
   }));
   const last = W.check({ dir, configDir: w.claude });

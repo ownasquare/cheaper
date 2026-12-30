@@ -59,3 +59,12 @@ copy that is not smaller than its source is `dropped`.
 - The answer key is named `planted` as in the plan, so a reviewer can guess that File 1 is a test.
 - The planted file ships inside `rule_work.js`, since test folders are not published; a test keeps the fixture equal.
 - Both runs of one model can share a blind spot. A pass does not show that a model behaves the same.
+
+## Three gaps in the reviewer check (2026-12-30)
+
+- A quote needs 8 characters, or all of a shorter range: a few letters stand in almost any line.
+- A reviewer that refuses every line also "found" the 5 planted losses. At least 3 of the 7 planted entries that lost
+  nothing must be judged `same`, or nothing counts.
+- The reply keys are `file1` and `file2`; `planted` told the reviewer which file was the test. A reply with the old
+  keys is still read.
+
