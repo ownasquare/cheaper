@@ -66,15 +66,19 @@ function edit(record, change) {
 }
 
 // The record as if the folders it names (or only `root`) had been deleted since, and `dir` had got their numbers: Linux
-// file systems use a number again. The entries are an hour old then, and `dir` is new.
+// file systems use a number again. The entries are an hour old then, and `dir` is new. The name of a record that was put
+// aside holds the number too.
 function usedNumbers(record, dir, root) {
   const id = (d) => { const st = fs.statSync(d); return st.dev + ':' + st.ino; };
   const rec = read(record);
-  const hit = Object.entries(rec.projects).filter(([k, e]) => e.applied && (!root || k === root)).map(([, e]) => e.applied);
+  const hit = Object.entries(rec.projects).filter(([k, e]) => e.applied && (!root || k === root));
   assert.ok(hit.length);
-  for (const a of hit) {
-    Object.assign(a, { rootId: id(dir), at: new Date(Date.now() - 3600e3).toISOString() });
-    if (fs.existsSync(path.join(dir, '.claude'))) a.dirId = id(path.join(dir, '.claude'));
+  for (const [key, e] of hit) {
+    Object.assign(e.applied, { rootId: id(dir), at: new Date(Date.now() - 3600e3).toISOString() });
+    if (fs.existsSync(path.join(dir, '.claude'))) e.applied.dirId = id(path.join(dir, '.claude'));
+    if (!e.was) continue;
+    delete rec.projects[key];
+    rec.projects[key.replace(/ folder \d+/, ' folder ' + fs.statSync(dir).ino)] = e;
   }
   fs.writeFileSync(record, JSON.stringify(rec));
 }
@@ -225,7 +229,7 @@ test('G4: a folder that got a used number does not take over another project\'s 
 
 test('G4: a renamed project is found although the device number changed', () => {
   const { p, record } = applied();
-  edit(record, (e) => { e.applied.dirId = '1:' + e.applied.dirId.split(':')[1]; });
+  edit(record, (e) => { for (const k of ['rootId', 'dirId']) e.applied[k] = '1:' + e.applied[k].split(':')[1]; });
   const moved = p.dir + '-renamed';
   fs.renameSync(p.dir, moved);
   assert.equal(M.restore(at(p, moved)).ok, true);
@@ -471,6 +475,8 @@ test('G18: a project put back from a copy is not taken for a deleted one that ha
   usedNumbers(M.resolvePaths(a.o).record, a.dir, b.dir);
   M.restore(a.o);
   assert.equal(fs.existsSync(a.file), false, 'its own entry is on record and taken back');
+  const left = Object.entries(M.loadRecord(M.resolvePaths(a.o)).projects).filter(([, e]) => e.applied).map(([k]) => k);
+  assert.deepEqual(left, [b.dir], 'the record of the deleted project is the one that stays');
 });
 
 for (const numbers of ['new', 'the old']) {
