@@ -58,6 +58,15 @@ measured.
   none.
 - Two sessions writing the state at once can lose one entry, and a 51st session drops the oldest: one repeated
   instruction, or no withdrawal for that session.
+- A session without a record that is resumed with the switch on gets the instruction at the start. If its conversation
+  already holds the instruction and the withdrawal (the record was lost as above, or the plugin's data folder was
+  emptied), Claude Code leaves that start text out and the session stays withdrawn until its next start that is not a
+  resume.
+- An enabled plugin from before this feature (0.5.25 or older) keeps the plain install's hook silent and has no script
+  runner itself: the Features list says on and no session gets the instruction. `cheaper install plugin` repairs it; a
+  plain `cheaper install` does not, because the plugin is not one of its default parts.
+- Hook and Features list read two odd features files differently: one whose `version` is `true`, and one that holds a
+  bare `NaN`. The hook calls both damaged (off), the list reads them (on). Nothing in Cheaper writes such a file.
 - `omitClaudeMd` needs Claude Code 2.1.271 or later. On Bedrock, Google Cloud and Foundry `haiku` is Haiku 4.5.
 - The shell tool stops a background run at its longest time limit, two hours in Claude Code 2.1.346
   (`BASH_MAX_TIMEOUT_MS`). The answer is then `UNKNOWN`. The log's last line was seen in that version; older versions
@@ -119,9 +128,10 @@ features against 361) and nothing compared the two files. The copy is now the ga
   | suite with 3 planted failures | FAIL, exit 1, all 3 names and their error lines | Haiku | 6,264 |
   | readback of a finished log | FAIL, the same 3 names | Haiku | 6,275 |
 
-  `git status --porcelain` of the scratch repository was empty afterwards. This covers SC-002 and SC-006. The agent was
-  named by hand, so it does **not** show that a session chooses to hand off (SC-001).
-- **Not measured: SC-001, SC-003, SC-004.** Headless `claude` sessions on this Mac answered "You've hit your weekly
+  `git status --porcelain` of the scratch repository was empty afterwards. This covers SC-002 and SC-006 for the agent's
+  body of plugin 0.5.26, which was the installed one; the body changed in 0.5.32 (see the table of success criteria at
+  the end). The agent was named by hand, so it does **not** show that a session chooses to hand off (SC-001).
+- **Not measured in this session: SC-001, SC-003, SC-004** (SC-004 was seen later, with a stand-in model). Headless `claude` sessions on this Mac answered "You've hit your weekly
   limit" (resets 2027-01-03). A configuration folder of its own also answered "Not logged in". The longer-than-ten-minute
   command, the resume-after-off run, the plain-install live run and the gateway run of T008 were not made for the same
   reason. SC-005 rests on the install tests, not on a live session.
@@ -190,3 +200,50 @@ off (SC-001, SC-003). The command longer than ten minutes was not run.
 new text as its own file; a session that chooses to hand off; what the shell tool gives back on Linux and Windows (the
 client was run on macOS only). On Windows no test of this feature runs at all: that CI job covers the launcher and two
 parity gates. An installed copy, the owner's Mac included, changes only with the next `cheaper install`.
+
+## Fable review (2026-12-30): spec, source and results side by side
+
+Checklist and findings F1 to F7:
+[`reviews/fable-checklist.md`](../../specs/016-script-runs-cheapest/reviews/fable-checklist.md). It read what the max
+review did not see and set every promise of the spec against its recorded result. It ran no test suite and no live
+session.
+
+**CI, read by test name.** The newest run in which every step ran is the one at `fe175fcd` (plugin 0.5.35, every fix of
+the max review in it): 2,598 CLI tests, 2,597 passed, 1 skipped, 0 failed; 15,962 gateway tests passed; 1,094 browser
+tests passed, the 30 of `features-tab.spec.js` among them. The 25 tests of `script_rule.test.js`,
+`script_rule_hook.test.js`, `script_rule_install.test.js` and of the text exception all passed. The gateway step prints
+no file names, so `test_script_runner_feature.py` is covered by the step as a whole. Since `0fc5f643`, CI on `dev` is red
+on one test of spec 014 ("another address or key for claude: an automatic run makes no call and says why"); while it is
+red CI skips the gateway tests and the browser suite. The same 25 tests passed at `c6f778ba` (plugin 0.5.36), in such a
+run.
+
+**The installed copy is older than the fixes (F1).** `claude plugin list` on the Mac of T009, 2026-12-30: plugin 0.5.26,
+enabled; the source was 0.5.36. Everything under "Max review of the build" above is in the source only. T009 has to be
+repeated from the final commit, and its readback written here.
+
+**Decide path, repeated.** No commit since the first commit of this spec touches `app.py`, `router.py` or
+`model_switch.py`; the same command lists the 016 commit for `features.py` as its control.
+
+**Planted faults.** All 23 anchors of `reviews/mutations.js` match the source at `c6f778ba` and again after merging
+`653d3941`. The run itself had no recorded result when this was written.
+
+### Where each success criterion stands
+
+| | Asked | Result | Stands |
+|---|---|---|---|
+| SC-001 | 3 of 3 live runs go to the helper, on the Haiku tier | none: with a stand-in model the hand-off reaches the helper on the Haiku tier, but nothing chose | **open** (T008) |
+| SC-002 | 3 of 3 planted failures named, `git status --porcelain` unchanged | 3 of 3 and an empty status, agent named by hand, body of 0.5.26; one run with the steps of 0.5.32 handed over as rules, 3 of 3 | met for the old body; **open** for the body that ships, as its own file (T008, after F1) |
+| SC-003 | off: 0 of 3 use the helper; hook output as without the feature | first half none; second half held by tests in CI, for starts and prompts | **half open** (T008) |
+| SC-004 | one withdrawal at the next prompt, then nothing | seen with the real client and a stand-in model, plugin and plain install | met |
+| SC-005 | one instruction per session start, in all three install orders | plugin alone and plain alone seen once each with the real client; the two mixed orders by install tests through real hook processes | met by tests; the mixed orders not in a session |
+| SC-006 | the helper's first call under 50,000 input tokens | 6,264 and 6,275 with the body of 0.5.26; the body has grown by 1,130 bytes since | met; not measured again |
+| SC-007 | 0 changed lines in `app.py` and `router.py` | none, repeated at `c6f778ba` | met |
+| SC-008 | installed CLI, plugin, gateway and desktop app report the new version and the row | read back at `c273741d`, plugin 0.5.26; still 0.5.26 today | **out of date** (F1); desktop and npm open (T010, T011) |
+
+The spec is accepted when each has a recorded result. SC-001 and the first half of SC-003 have none: **not accepted
+yet.**
+
+**Not verified by this review:** the registry's side of the two odd features files (read in `features.py`, not run);
+the old-plugin case of Limits (read in `install.js` and `script_rule.js`, not run); whether a `cd` in front of a command
+changes what permission is asked for; the screenshots of the row, which were not opened again; everything the earlier
+sections list as not verified.

@@ -23,7 +23,7 @@
   - Test: the line names `adaptive-model-router:cheaper-script-runner`, built from `name` in `plugin.json` and in the agent file, so a rename turns it red; default gives the line once at start and never at the next prompt; start by resume, clear, compact and fork gives it again; a first prompt with no start before it gives it **once**, not twice; on in a running session gives it once; off gives `OFF_LINE` once, then nothing; told, off, then a resume or a compaction gives `OFF_LINE` at the next prompt, and after `clear` nothing; no state folder, a state folder that cannot be written and an event without a session id give the policy and no line; off from the start equals the output of the same hook with the shared file removed, byte for byte, for every start source; shared file missing, or one that throws, keeps the other lines; Quality profile without a choice gives nothing.
   - Planted fault: drop the `scriptTold` record; then reset it on a resume; a named test goes red each time. Neighbours: `cli/test/block_handover.test.js`, `cli/test/spend_notices.test.js`, `cli/test/plan_gate.test.js`, `cli/test/mcp_diet_hook.test.js`, `cli/test/rule_compact_hook.test.js`.
   - Done when: they pass.
-- [ ] **T003** (FR-015) Plugin version and texts; same owner as T002, right after it, in the shared push. Files: `PL/.claude-plugin/plugin.json` (next free version; description as in plan section 9), `PL/.claude-plugin/content-manifest.json` (old version and digest into `published`, new digest, file count 17 to 19), `PL/README.md` (the two sentences near the top that say nothing moves to a smaller model unasked, the "Three ready-made" agents row, and the switch).
+- [x] **T003** (FR-015) Plugin version and texts; same owner as T002, right after it, in the shared push. Files: `PL/.claude-plugin/plugin.json` (next free version; description as in plan section 9), `PL/.claude-plugin/content-manifest.json` (old version and digest into `published`, new digest, file count 17 to 19), `PL/README.md` (the two sentences near the top that say nothing moves to a smaller model unasked, the "Three ready-made" agents row, and the switch).
   - Test: `cli/test/inject_tagline.test.js`, `cli/test/loss_policy_text.test.js`.
   - Done when: they pass on the tree merged with `origin/dev`.
 - [ ] **T004** [P] (FR-010 to FR-012) *high effort* Plain install, uninstall, freshness, state listing. Files: `cli/src/install.js`, `cli/src/paths.js`, `cli/src/uninstall.js`, `cli/src/freshness.js`, `GW/app/stores.json` (rows for `script_rule.js`, `script-rule.json` and `agents/cheaper-script-runner.md`), `cli/test/script_rule_install.test.js` (new), `cli/test/install.test.js` (its upgrade test from 0.4.2 compares the full list of commands at both events, so it changes on purpose; the 0.4.2 policy entry must still go), `cli/test/freshness.test.js` (its hand-built full install gains the two commands and the file).
@@ -40,9 +40,9 @@
 
 ## Phase 3: whole change
 
-- [ ] **T006** (FR-001 to FR-015, with FR-001a and FR-008a) Run the union of the tests named above on one merged commit, then a baseline of any red one at the commit before T001. Files: `docs/plugin/2026-12-29-script-runner.md` (results). Test: `cli/test/script_rule.test.js` and all others named in T001 to T005.
+- [x] **T006** (FR-001 to FR-015, with FR-001a and FR-008a) Run the union of the tests named above on one merged commit, then a baseline of any red one at the commit before T001. Files: `docs/plugin/2026-12-29-script-runner.md` (results). Test: `cli/test/script_rule.test.js` and all others named in T001 to T005.
   - Done when: every new test passes, and each remaining red one has the same name and line in the baseline, or is fixed.
-- [ ] **T007** (FR-016) Proof that the decide path is untouched. Files: `docs/plugin/2026-12-29-script-runner.md`. Test: N/A (a diff check, no behaviour): `git diff --stat` of each commit of this feature over `app.py`, `router.py` and `model_switch.py` in `cli/assets/gateway/app/`.
+- [x] **T007** (FR-016) Proof that the decide path is untouched. Files: `docs/plugin/2026-12-29-script-runner.md`. Test: N/A (a diff check, no behaviour): `git diff --stat` of each commit of this feature over `app.py`, `router.py` and `model_switch.py` in `cli/assets/gateway/app/`.
   - Done when: it lists nothing, with a control path in the same command that does list `features.py`.
 
 ## Phase 4: live proof and local release
@@ -83,3 +83,20 @@
 | FR-010 to FR-012 | T001, T002, T004 | FR-016 | T007 |
 | SC-001 to SC-006 | T008 | SC-007 | T007 |
 | SC-008 | T009, T010, T011 | | |
+
+## Where each task stands (2026-12-30, Fable review)
+
+A box is ticked only where the feature doc or CI shows everything its task asks, the planted faults included. "CI" is
+the run at `fe175fcd` (plugin 0.5.35): every step ran and passed, and the tests of this feature were read by name. Detail:
+[reviews/fable-checklist.md](reviews/fable-checklist.md).
+
+| Task | Stands | Why |
+|---|---|---|
+| T001, T002, T004 | open for one line | Files landed, their tests pass in CI and the doc is written. The planted faults (`reviews/mutations.js`, 23 of them, all anchors found) had no recorded run. |
+| T005 | open for one line | The same; its three faults belong to pytest and were only checked by a probe in memory during the max review. |
+| T003 | done | Version, digest and texts landed; `inject_tagline.test.js` and `loss_policy_text.test.js` pass in CI on the merged tree. |
+| T006 | done | Whole CLI, gateway and browser suites passed in CI on one merged commit; nothing red was left to compare with a baseline. |
+| T007 | done | No commit since the first of this spec touches the three files; the control path lists `features.py`. |
+| T008 | open | No result for SC-001 and half of SC-003; no command longer than ten minutes; no run of the agent's body since 0.5.32 as its own file; no session with a real model after a plain install. |
+| T009 | open again | Done at `c273741d` with plugin 0.5.26. That is still the installed version, and the source has every fix of the max review since. Repeat from the final commit. |
+| T010, T011 | open | Not judged by this review; T011 waits on the owner. |
