@@ -217,6 +217,7 @@ test('with the plugin gone nothing new is built, and a loaded set is still looke
     assert.strictEqual(w.calls().length, calls);
     fs.rmSync(path.join(w.claude, 'cheaper-rules'), { recursive: true, force: true });
     put(path.join(w.dir, 'watch.json'), JSON.stringify({ noticeAt: 1 }));
+    later(w, 2 * HOUR);
     assert.strictEqual(WATCH.afterCommand('status', w.o), true, 'a set without its record is looked after');
     const wired = read(w.settings);
     put(w.settings, '{}');
@@ -339,9 +340,11 @@ test('an uninstall during the self-check is not undone by the install', async ()
   w.rule('billing-steps', ruleText('billing-steps', 500));
   const before = read(w.settings);
   const root = path.join(w.claude, 'cheaper-rules');
-  const claude = wrapped(w, inSelfCheck(`fs.rmSync(${JSON.stringify(root)}, { recursive: true, force: true });`));
+  // As an uninstall does: the run's lock and the set's folder go.
+  const claude = wrapped(w, inSelfCheck(`for (const d of ${JSON.stringify([w.dir, root])}) fs.rmSync(d, { recursive: true, force: true });`));
   const r = await sync(w, { claude });
-  assert.deepStrictEqual(r.built.map((b) => b.result), ['not_installed']);
+  assert.deepStrictEqual(r.built, []);
+  assert.strictEqual(w.calls().length, 0);
   assert.strictEqual(read(w.settings), before);
   assert.ok(!fs.existsSync(root) && !fs.existsSync(w.place('billing-steps')));
 });
@@ -497,8 +500,10 @@ test('no call is made while the self-check is inconclusive, and a .DS_Store refu
   const r = await sync(w, { claude });
   assert.deepStrictEqual(r.built.map((b) => b.result), ['unchecked']);
   assert.strictEqual(w.calls().length, 0);
-  put(path.join(w.claude, 'rules', 'cheaper-compact', '.DS_Store'), 'x');
   later(w, 2 * HOUR);
+  assert.strictEqual((await sync(w)).why, 'waiting', 'the check is not run again within the day');
+  put(path.join(w.claude, 'rules', 'cheaper-compact', '.DS_Store'), 'x');
+  later(w, DAY);
   assert.deepStrictEqual(results(await sync(w)), ['billing-steps:installed', 'tone-notes:installed']);
 });
 
@@ -524,4 +529,21 @@ test('a slow call counts an estimate against that file and the next file is buil
   const r = await sync(w, { claude, callMs: 4000 });
   assert.deepStrictEqual(r.built.map((b) => b.result).sort(), ['installed', 'too_slow']);
   assert.ok(r.built.find((b) => b.result === 'too_slow').tokens > 0);
+});
+
+test('a profile switched on during a later build leaves the installed set (FR-002)', async () => {
+  const w = world();
+  await sync(w);
+  delete w.env.CHEAPER_RULE_COMPACT;
+  w.o.defaultOn = true;
+  WATCH.noteNotice(w.o);
+  w.rule('shed-rota', ruleText('shed-rota', 500), 60);
+  later(w, 2 * DAY);
+  const quality = JSON.stringify({ version: 1, overrides: {}, profile: { id: 'quality', members: {} } });
+  const claude = wrapped(w, `if (call) { fs.writeFileSync(${JSON.stringify(w.features)}, ${JSON.stringify(quality)});
+  Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 500); }`);
+  const r = await sync(w, { claude });
+  assert.deepStrictEqual(r.built.map((b) => b.result), ['stopped']);
+  assert.strictEqual(w.installed().length, 2, 'the set stays');
+  assert.strictEqual(w.stored(), undefined);
 });

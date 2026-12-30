@@ -211,3 +211,18 @@ So 014 as a product does not bring that session to one third by itself. The owne
 FR-001 to FR-028 are built, or open with the slice named; each named test red without its change and green with it; docs, README, CHANGELOG, the stores registry and the text-for-the-model page are written; everything is on `origin/dev`; the installed CLI and plugin are read back; SC-001 to SC-011 each have a recorded result or `unverified` with the reason; T012 is reported separately. Screens that change (Features tab, notices) are captured, opened and compared with this text. Not verified until seen: the points listed in research R2.
 
 **Review passes run:** pass 2, high effort, by Claude Opus 5.6, which did not write the spec, 2026-12-29 ([checklist](reviews/high-review-checklist.md)). It also wrote in the owner's two later requirements, so **FR-011, FR-012, FR-026 to FR-028 and the new loading layout have had no reader other than their author**; the next pass should start there.
+
+## Open after the max review (2026-12-30)
+
+Fixed, with tests written and not yet run: M1 to M9, M11, M13 and M20. Still open ([findings](reviews/max-checklist.md)):
+
+- **M10** an edit made in a copy is lost without a word. Not built yet.
+- **M12** a requirement marked as background rests on one reviewer answer. Not built yet.
+- **M14** a changed file name with two dots is not found. Not built yet.
+- **M15** the line `off` leaves for a day stays until the next `off`, restore or install. Not built yet.
+- **M17** small ones (settings with arrays on one line do not come back byte for byte; a source that gains an import; `skip` cannot be undone; a second marketplace name). Not built yet.
+- **M18** documents that lag. Not done yet.
+- **M19** tests named there that are still missing. Not done yet.
+- **M21** low ones. Not built yet.
+- **C10** one login's limit detail in public files. Not done yet.
+- **M5, what stays:** a session under the desktop app that nobody reads (a sub-session, a scheduled task) reports `claude-desktop` as a person's does, as far as is known (`unverified`): it can give and use up a notice.
