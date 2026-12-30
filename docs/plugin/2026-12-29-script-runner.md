@@ -131,10 +131,9 @@ features against 361) and nothing compared the two files. The copy is now the ga
   `git status --porcelain` of the scratch repository was empty afterwards. This covers SC-002 and SC-006 for the agent's
   body of plugin 0.5.26, which was the installed one; the body changed in 0.5.32 (see the table of success criteria at
   the end). The agent was named by hand, so it does **not** show that a session chooses to hand off (SC-001).
-- **Not measured in this session: SC-001, SC-003, SC-004** (SC-004 was seen later, with a stand-in model). Headless `claude` sessions on this Mac answered "You've hit your weekly
-  limit" (resets 2027-01-03). A configuration folder of its own also answered "Not logged in". The longer-than-ten-minute
-  command, the resume-after-off run, the plain-install live run and the gateway run of T008 were not made for the same
-  reason. SC-005 rests on the install tests, not on a live session.
+- **Not measured in this session: SC-001, SC-003, SC-004** (SC-004 was seen later, with a stand-in model). No live headless model session could be
+  run then. The longer-than-ten-minute command, the resume-after-off run, the plain-install live run and the gateway run
+  of T008 were not made for the same reason. SC-005 rests on the install tests, not on a live session.
 - **Seen on the way, older than this feature:** the Features tab's count sentence says 351 features while the list holds
   361. It counts the attribution rows, which leave out the ten client-side features, `script_runner` among them.
 
