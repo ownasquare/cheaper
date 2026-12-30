@@ -602,8 +602,8 @@ FEATURES: tuple = (
         docs="docs/plugin/2026-12-29-mcp-diet.md"),
     Feature(
         id="rule_compact", label="Rule compaction", group="Observation",
-        summary="Claude Code only: uses your own tokens to write checked shorter copies of your CLAUDE.md and rule "
-                "files, edits your Claude Code user settings file, and the model then reads the copies. Your files "
+        summary="Claude Code only: uses your own tokens to write checked shorter copies of your instruction and "
+                "rule files, edits your Claude Code user settings file, and the model then reads the copies. Your files "
                 "are not changed. Stop it: cheaper rules compact off.",
         states=SWITCH, env="CHEAPER_RULE_COMPACT", live=True, wired=True, default="on",
         proof="Every line is judged by a second model run and lost text is put back. That a model behaves the same "

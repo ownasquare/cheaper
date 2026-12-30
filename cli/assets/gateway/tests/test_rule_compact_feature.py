@@ -3,6 +3,7 @@ listing and the guard (which the hook and the CLI both use) read it the same way
 
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -60,6 +61,17 @@ def test_the_row_is_on_by_default_plugin_side_and_says_what_it_does():
     for part in ("your own tokens", "settings file", "Claude Code"):
         assert part in f.summary
     assert "was not measured" in f.proof and "no saving" in f.proof
+
+
+def test_the_features_tab_shows_the_whole_text_and_hides_none_of_it():
+    """The tab moves a sentence that names a file or a variable into a collapsed part, so the text holds none."""
+    page = (Path(__file__).resolve().parents[1] / "app" / "dashboard.html").read_text(encoding="utf-8")
+    found = re.findall(r"var TECH_RE = /(.+)/;", page)
+    assert len(found) == 1, "the tab's rule was found"
+    hidden = re.compile(found[0])
+    assert hidden.search("your CLAUDE.md"), "non-vacuity: the rule reads as it does in the page"
+    f = F.BY_ID[ID]
+    assert not hidden.search(f.summary) and not hidden.search(f.proof)
 
 
 def test_a_new_user_and_a_blank_variable_read_on(store, monkeypatch):
