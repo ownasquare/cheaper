@@ -167,28 +167,30 @@ function sources(x, state) {
   return list;
 }
 
+// Installed sources that are to stand alone again: gone, skipped or now loaded on demand.
+function leaving(x, state) {
+  const m = manifestOf(x.p);
+  const skipped = new Set(state.skip);
+  const onDemand = (f) => {
+    const { refusal } = require('./rule_compact');
+    return /paths:/.test(refusal(x.p, f, { excludes: [] }) || '');
+  };
+  return Object.values((m && m.sources) || {}).map((s) => s.path)
+    .filter((f) => skipped.has(f) || !fs.existsSync(f) || onDemand(f));
+}
+
 // ---- one file through the two calls and the install (FR-027)
 
 const rcOptions = (x) => ({ ...x.o, claudeDir: x.p.claudeDir, cheaperDir: x.p.cheaperDir, env: x.p.env, now: x.now() });
 
-// Until a copy is installed by the watch, the switch is the user's: the install's stored `on` is taken back.
-function unstore(p) {
-  const doc = readJson(p.features, null);
-  if (!doc || !doc.overrides || doc.overrides.rule_compact !== 'on') return;
-  delete doc.overrides.rule_compact;
-  writeJson(p.features, doc);
-}
-
 // The install runs the self-check, which takes time: a stored `off` that arrives meanwhile undoes it.
 async function install(x, dir, run) {
   const RC = require('./rule_compact');
-  const before = stored(x.p);
   let turnedOff = false;
   const poll = setInterval(() => { if (run.stopped()) turnedOff = true; }, x.o.pollMs || 1000);
   let got;
-  try { got = await RC.install(dir, rcOptions(x)); } finally { clearInterval(poll); }
+  try { got = await RC.install(dir, { ...rcOptions(x), choose: run.hand }); } finally { clearInterval(poll); }
   if (turnedOff) { RC.off(rcOptions(x)); return { ok: false, stopped: true, reason: 'the switch was turned off' }; }
-  if (got.ok && !run.hand && before === undefined) unstore(x.p);
   return got;
 }
 
@@ -284,6 +286,8 @@ async function sync(opts) {
   try {
     const state = readState(x);
     state.lookAt = x.now();
+    const out = leaving(x, state);
+    if (out.length) RC.drop(out, rcOptions(x));
     const files = look(x, state);
     writeState(x, state);
     if (!allowed(x, state)) return no(state.noticeAt ? 'first_day' : 'no_notice', { files });
@@ -332,7 +336,10 @@ function afterCommand(command, opts) {
 function skip(file, opts) {
   const x = context(opts);
   const state = readState(x);
-  if (file) writeState(x, { ...state, skip: [...new Set([...state.skip, path.resolve(file)])] });
+  if (file) {
+    writeState(x, { ...state, skip: [...new Set([...state.skip, path.resolve(file)])] });
+    require('./rule_compact').drop([path.resolve(file)], rcOptions(x)); // an installed copy goes at once
+  }
   return readState(x).skip;
 }
 

@@ -10,13 +10,13 @@
   fix (`cheaper rules compact off`, then the same command again).
 - A user who never used the feature gets no new file.
 
-## Why it is written this way
-`rule_compact.js` exports the restore only inside `off()`, which also stores "off". Uninstalling is not that choice, so
-`off()` gets `CHEAPER_FEATURES_FILE` pointed at a temporary file that is deleted afterwards, and the user's stored choice
-stays as it was. It is called only when a manifest exists. Exporting `restore` would remove this indirection.
-
-## Limit
-A plain uninstall removes the CLI launcher even when the restore failed; the guard and the originals stay in place.
+## Choice, folders and a failed restore
+- `rule_compact.js` exports `restore()`, which stores no choice. A plain uninstall or purge uses it.
+- `uninstall rule-compact` alone (the command stays) uses `off()` and stores "off", so the watch does not build again.
+- `~/.cheaper/rule-compact/` (run list, stamps, work folders) is removed with the component, as `stores.json` says.
+  Backups stay.
+- If the restore fails, the `cli` row is red and not removed, because `cheaper rules compact off` is the way back.
+  The other rows run as before.
 
 ## Tests
 `cli/test/rule_compact_uninstall.test.js` (temporary home, invented rules, stand-in `claude`, login entry stubbed).
@@ -35,7 +35,6 @@ Neighbours: `cli/test/uninstall_residue.test.js`, `cli/test/rule_diet_uninstall.
 New key `rule-compact` in `COMPONENTS`; the programmatic `uninstall()` (desktop app) returns one more row.
 
 ## Open
-- The spec does not say whether a scoped `uninstall rule-compact` should also switch the feature off. It does not, so
-  the watch (T013) may offer to build again while the CLI is still installed.
-- A plain uninstall leaves `~/.cheaper/rule-compact/` (run and watch state, work folders), although `stores.json` lists
-  them as removed on uninstall. `--purge` removes them.
+- A run going on during a plain uninstall can write its folder again; the scoped uninstall stops it through "off".
+
+Tests of these: `cli/test/rule_compact_ends.test.js`.

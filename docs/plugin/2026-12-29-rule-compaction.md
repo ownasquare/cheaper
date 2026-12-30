@@ -89,3 +89,15 @@ takes `--no-session-persistence` and these variables, and sends nothing outside 
 
 `cheaper rules compact build`, `skip` and `sync`, and the look after a command, are described in
 [2026-12-29-rule-compaction-model-calls.md](2026-12-29-rule-compaction-model-calls.md).
+
+## Status, restore and a source that leaves (FR-018, FR-028)
+
+- `status` also lists the last 5 runs (path, result, put-backs, tokens), the tokens used beside the bytes saved for each
+  session start, files that change too often (with `skip`), a wait or pause, and skipped files. No rule text.
+- `restore()` puts everything back and stores no choice; `off()` also stores "off".
+- `drop()` takes single sources out of a loaded set: deleted, skipped (at once) or given `paths:` (next look). The record
+  first says the path is leaving, then the exclude goes, then the copy, then the entry; a stop anywhere loads the rule at
+  least once and the next call finishes. With no source left, everything is restored.
+- `install <work folder>` typed by the user stores `on`. An install by the watch stores nothing.
+
+Test: `cli/test/rule_compact_ends.test.js`. Callers affected: `rule_watch.js`, `uninstall.js`.

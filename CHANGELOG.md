@@ -22,6 +22,10 @@ is `cheaper@0.4.2`.
   a time, 300,000 tokens a day, one build of a file a day). Claude Code tells you before the first run and after each
   one, and `cheaper rules compact off` stops it. See
   [docs/plugin/2026-12-29-rule-compaction-model-calls.md](docs/plugin/2026-12-29-rule-compaction-model-calls.md).
+- **Rule compaction, finishing touches.** `cheaper rules compact status` shows the runs, the tokens used and skipped
+  files. A rule file you delete, `skip` or give `paths:` leaves the loaded set by itself. `cheaper uninstall
+  rule-compact` turns the feature off; a plain uninstall removes its run and work folders, and keeps the `cheaper`
+  command if the originals could not be restored.
 - **Rule compaction, install and off** (not listed as a switch yet). `cheaper rules compact install <work folder>`
   loads a copy that passed its check in place of the original rule file, after a self-check of your `claude`. It adds
   one exclude and one SessionStart hook to your Claude Code settings; `cheaper rules compact off` takes them back.

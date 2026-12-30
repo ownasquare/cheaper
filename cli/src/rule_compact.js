@@ -198,7 +198,7 @@ function status(opts) {
     swapped: { files: swapped, sourceBytes: source, copyBytes: copies },
     ratio, sessionRatio: swapped ? ratioOf(total, total - copies + source) : null,
     target: TARGET, targetMissed: ratio !== null && ratio > TARGET, leftOut: leftOut(p),
-    handRemoved: handRemoved(p),
+    handRemoved: handRemoved(p), watch: require('./rule_watch').report(o),
   };
 }
 
@@ -629,6 +629,67 @@ function off(opts) {
   return { ...r, ok: r.ok && !unstored, reason: [r.reason, unstored].filter(Boolean).join('; ') || undefined };
 }
 
+// Restore without a stored choice: an uninstall is not the user switching the feature off.
+function restoreAll(opts) {
+  const o = opts || {};
+  const p = paths(o);
+  sweepNote(p, o.now || Date.now());
+  const r = restore(p, o);
+  cleanRoot(p);
+  return r;
+}
+
+// Sources that left the set (deleted, skipped, given `paths:`): each file's exclude goes, then its copy. The record
+// says the path is leaving before the settings change, so no guard or look takes it for a removal by hand; a stop
+// anywhere loads the rule at least once and the next call finishes. With no source left, everything is restored.
+function drop(files, opts) {
+  const o = opts || {};
+  const p = paths(o);
+  const step = o.step || (() => {});
+  const seen = readRecord(p);
+  if (!seen || seen.bad) return { ok: !seen, dropped: [] };
+  const gone = Object.entries(seen.sources).filter(([, s]) => files.includes(s.path));
+  if (!gone.length) return { ok: true, dropped: [] };
+  const names = gone.map(([, s]) => s.path);
+  if (gone.length === Object.keys(seen.sources).length) {
+    const r = restoreAll(o);
+    return { ...r, dropped: r.ok ? names : [] };
+  }
+  return locked(p, () => {
+    const at = layout(p);
+    const m = readRecord(p);
+    if (!m || m.bad) return { ok: false, dropped: [], reason: `${at.manifest} cannot be read` };
+    m.epoch += 1;
+    m.settings.paths = m.settings.paths.filter((x) => !names.includes(x));
+    m.settings.pending = [...new Set([...(m.settings.pending || []), ...names])];
+    writeRecord(p, m); step('leaving');
+    const { unreadableReason, writeSettings } = require('./rule_diet');
+    const why = unreadableReason(at.settings, HOOK_LIST);
+    if (why) return { ok: false, dropped: [], reason: why };
+    const prior = readJson(at.settings);
+    const list = prior.exists && Array.isArray(prior.data.claudeMdExcludes) ? prior.data.claudeMdExcludes : [];
+    if (list.some((x) => names.includes(x))) {
+      prior.data.claudeMdExcludes = list.filter((x) => !names.includes(x));
+      if (!writeSettings(p, at.settings, prior.data, prior)) {
+        return { ok: false, dropped: [], reason: `${at.settings} changed while it was being written` };
+      }
+    }
+    step('settings');
+    // The files before the record, so that a stopped call still finds them on the next one.
+    for (const [key] of gone) {
+      for (const f of [placeOf(p, key), path.join(at.root, 'verified', `${key}.md`), path.join(at.root, 'ledger', `${key}.json`)]) {
+        fs.rmSync(f, { force: true });
+      }
+    }
+    step('places');
+    for (const [key] of gone) delete m.sources[key];
+    m.settings.pending = m.settings.pending.filter((x) => !names.includes(x));
+    m.epoch += 1;
+    writeRecord(p, m);
+    return { ok: true, dropped: names };
+  });
+}
+
 // Spec, "by hand": a removed entry means "I do not want this". T013's look calls this.
 function settle(opts) {
   const o = opts || {};
@@ -794,7 +855,10 @@ async function install(dir, opts) {
   // The self-check took time: everything it was decided on is read again under the lock.
   return locked(p, () => {
     const now = readRecord(p);
-    const again = installRefusal(p, now, item.key, o) || storeChoice(p, 'on');
+    // The watch's install is not the user's choice and stores none; a stored `off` that came meanwhile ends it.
+    const choose = o.choose !== false;
+    const off = !choose && (readStore(p).doc.overrides || {}).rule_compact === 'off' ? 'the switch was turned off' : null;
+    const again = installRefusal(p, now, item.key, o) || off || (choose ? storeChoice(p, 'on') : null);
     if (again) return fail(again);
     if (o.step) o.step('store');
     return { ...commit(p, item, check.versions, o.step || (() => {})), selfCheck: 'passed' };
@@ -819,8 +883,22 @@ function renderStatus(s) {
     out.push(`  whole session ratio ${pct(s.sessionRatio)} (measured)${s.targetMissed ? `; target missed (at most ${pct(s.target)})` : ''}`);
   }
   if (s.handRemoved) out.push('  an entry of Cheaper\'s was removed from your settings by hand; run `cheaper rules compact off` to restore the rest');
-  out.push(`  left out by the rule diet: ${s.leftOut.files} file(s), ${s.leftOut.bytes} bytes (on disk)`, '');
+  out.push(`  left out by the rule diet: ${s.leftOut.files} file(s), ${s.leftOut.bytes} bytes (on disk)`);
+  out.push(...renderRuns(s.watch), '');
   return out.join('\n');
+}
+
+// FR-028: what ran and what it used, from the run list (paths, results and counts, never rule text).
+function renderRuns(w) {
+  const out = w.runs.slice(-5).map((r) => `    ${r.path}  ${r.result}, ${r.putBack || 0} put back, ${r.tokens || 0} tokens`);
+  if (out.length) {
+    out.unshift('  last runs');
+    out.push(`  tokens used ${w.tokensUsed} (${w.tokensToday} in 24 hours); saved for each session start ${w.bytesSavedPerStart} bytes`);
+  }
+  for (const f of w.changesTooOften) out.push(`  ${f} changes too often to pay: cheaper rules compact skip ${f}`);
+  if (w.waitUntil) out.push(`  ${w.paused ? 'paused' : 'waiting'} until ${new Date(w.waitUntil).toISOString()}`);
+  if (w.skipped.length) out.push(`  skipped, as you asked: ${w.skipped.join(', ')}`);
+  return out;
 }
 
 function renderCompare(r) {
@@ -893,4 +971,4 @@ function run(argv, opts) {
   process.exitCode = 1;
 }
 
-module.exports = { run, status, compare, refusal, loadedFiles, install, off, settle, selfCheck };
+module.exports = { run, status, compare, refusal, loadedFiles, install, off, settle, selfCheck, restore: restoreAll, drop };

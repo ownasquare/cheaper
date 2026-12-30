@@ -266,30 +266,30 @@ function uninstallDiet(d) {
   return d.key + ' -> ' + (done ? d.back + ' in ' + done + ' project(s)' : '(' + d.none + ')');
 }
 
-// Rule compaction (rule_compact.js, spec 014 FR-018) excludes originals in the user's settings and loads copies. Its
-// restore is exported only through `off()`, which also stores the user's choice "off"; an uninstall is not that choice,
-// so the store it writes is a throwaway one. `off()` is called only when a set is on record, so that a user who never
-// used the feature gets no new file. Throws while the originals are still excluded.
-function uninstallRuleCompact() {
-  const claudeDir = require('./diet_core').basePaths({}).claudeDir;
-  const root = path.join(claudeDir, 'cheaper-rules');
+// Rule compaction (rule_compact.js, spec 014 FR-018) excludes originals in the user's settings and loads copies. The
+// restore stores no choice: an uninstall is not the user switching it off, except `uninstall rule-compact` alone,
+// where the plugin and command stay and would otherwise offer to build again. Throws while originals stay excluded.
+function uninstallRuleCompact({ turnOff } = {}) {
+  const base = require('./diet_core').basePaths({});
+  const root = path.join(base.claudeDir, 'cheaper-rules');
   const record = path.join(root, 'manifest.json');
-  const places = path.join(claudeDir, 'rules', 'cheaper-compact');
-  const found = fs.existsSync(root) || fs.existsSync(places);
+  const places = path.join(base.claudeDir, 'rules', 'cheaper-compact');
+  const runs = path.join(base.cheaperDir, 'rule-compact');
+  const found = fs.existsSync(root) || fs.existsSync(places) || fs.existsSync(runs);
+  const RC = require('./rule_compact');
   let restored = 0;
-  if (fs.existsSync(record)) {
-    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'cheaper-uninstall-'));
-    let r;
-    try {
-      r = require('./rule_compact').off({ env: { ...process.env, CHEAPER_FEATURES_FILE: path.join(tmp, 'features.json') } });
-    } finally { removePath(tmp); }
-    if (!r.ok || fs.existsSync(record)) throw new Error('rule-compact -> NOT restored: ' + r.reason);
+  if (turnOff || fs.existsSync(record)) {
+    const r = turnOff ? RC.off({}) : RC.restore({});
+    if (!r.ok || fs.existsSync(record)) {
+      throw new Error('rule-compact -> NOT restored: ' + r.reason + '. Fix that and run `cheaper rules compact off`.');
+    }
     restored = r.restored.length;
   }
   // No record from here on, so no settings entry: what is left (the one-day line, a stopped install) goes at once.
   removePath(path.join(places, 'cheaper-restored-note.md'));
   try { fs.rmdirSync(places); } catch { /* absent, or holds files that are not ours */ }
   removePath(root);
+  removePath(runs); // stores.json: the run list, the stamps and the work folders go with an uninstall
   if (!found) return { changed: false, msg: 'rule-compact -> (not installed by Cheaper)' };
   return { changed: true, msg: `rule-compact -> ${restored ? restored + ' original(s) load again' : 'leftover files removed'}`
     + '; restart open Claude sessions' };
@@ -299,7 +299,7 @@ const COMPONENTS = [
   { key: 'tool-diet', label: 'Tool diet', fn: uninstallToolDiet },
   { key: 'rule-diet', label: 'Rule diet', fn: () => uninstallDiet(DIETS[0]) },
   { key: 'mcp-diet', label: 'MCP diet', fn: () => uninstallDiet(DIETS[1]) },
-  { key: 'rule-compact', label: 'Rule compaction', fn: () => uninstallRuleCompact().msg },
+  { key: 'rule-compact', label: 'Rule compaction', fn: (o) => uninstallRuleCompact(o).msg },
   { key: 'stop-trippin', label: 'Stop Trippin', fn: uninstallStopTrippin },
   // BEFORE the cli row: the block this removes tells other tools to run `cheaper`.
   { key: 'taglines', label: 'Savings lines in other tools', fn: uninstallTaglines },
@@ -362,6 +362,9 @@ function uninstall({ components, purge } = {}) {
   // uninstaller can produce, reached from its most common invocation. So the purge
   // refusal applies here too, scoped to the components the entry actually points at.
   let autostartBlocked = null;
+  // Set when the rule-compaction restore failed: `cheaper rules compact off` is the way back, so the command stays.
+  let compactBlocked = null;
+  const turnOff = keys.includes('rule-compact') && !keys.includes('cli') && !purge;
 
   // A SCOPED uninstall can still orphan the supervisor: `cheaper uninstall gateway`
   // names one component, so the autostart entry is not in `keys`, and the loop below
@@ -397,14 +400,20 @@ function uninstall({ components, purge } = {}) {
       });
       continue;
     }
+    if (compactBlocked && comp.key === 'cli') {
+      results.push({ key: comp.key, ok: false,
+        msg: 'cli -> NOT removed: originals are still left out of Claude Code (' + compactBlocked + ')' });
+      continue;
+    }
     let ok = true, msg;
-    try { msg = comp.fn(); }
+    try { msg = comp.fn({ turnOff }); }
     catch (e) { ok = false; msg = e.message; }
     results.push({ key: comp.key, ok, msg });
     // uninstallAutostart() converts disable()'s ok:false into a throw, so a red autostart
     // row IS the "could not confirm the supervisor is gone" state — and gateway + cli come
     // after autostart in COMPONENTS for exactly this reason.
     if (!ok && comp.key === 'autostart') autostartBlocked = msg;
+    if (!ok && comp.key === 'rule-compact') compactBlocked = msg;
   }
 
   if (purge) {
