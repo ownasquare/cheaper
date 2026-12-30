@@ -303,26 +303,58 @@ const DIET = {
   mode,
   load: loadRecord,
   prepare,
-  items: (a) => a.names.map((n, i) => ({ name: n, list: [KEY], value: a.paths[i], sig: a.sigs && a.sigs[n] })),
+  // A name holds its rule's path and, while rule compaction has a copy of it, the copy's path (`copies`, spec 014).
+  items: (a) => a.names.flatMap((n, i) => [a.paths[i], a.copies && a.copies[n]].filter(Boolean)
+    .map((value) => ({ name: n, list: [KEY], value, sig: a.sigs && a.sigs[n] }))),
   retain(a, keep) {
-    const names = a.names.filter((n, i) => keep.has(i));
+    const left = new Set(DIET.items(a).filter((x, i) => keep.has(i)).map((x) => x.value));
+    const names = [];
+    const paths = [];
     const sigs = {};
-    for (const n of names) if (a.sigs && a.sigs[n]) sigs[n] = a.sigs[n];
-    return Object.assign({}, a, { names, paths: a.paths.filter((x, i) => keep.has(i)), sigs });
+    const copies = {};
+    a.names.forEach((n, i) => {
+      if (!left.has(a.paths[i])) return;
+      names.push(n);
+      paths.push(a.paths[i]);
+      if (a.sigs && a.sigs[n]) sigs[n] = a.sigs[n];
+      if (a.copies && left.has(a.copies[n])) copies[n] = a.copies[n];
+    });
+    return Object.assign({}, a, { names, paths, sigs, copies });
   },
   createdKeys: (a) => (a.createdKey ? [KEY] : []),
   addCreated(a, keys) { if (keys.includes(KEY)) a.createdKey = true; },
   made: (file, notes) => ({ file, names: [], paths: [], sigs: {}, createdKey: false, createdFile: notes.createdFile, createdDir: notes.createdDir }),
-  add(a, x) { a.names.push(x.name); a.paths.push(x.value); a.sigs[x.name] = x.sig; },
+  add(a, x) {
+    if (x.copy) { a.copies = Object.assign({}, a.copies, { [x.name]: x.value }); return; }
+    a.names.push(x.name); a.paths.push(x.value); a.sigs[x.name] = x.sig;
+  },
   refuse: (open) => (open.some((x) => GLOB.test(x.value)) ? 'a rule path has glob characters' : null),
 };
 
 // FR-011: why no exclusion is added to this project, or null.
 const addRefusal = (p) => core.addRefusal(p, DIET.lists, DIET.label);
 
+// 014 FR-016: where rule compaction's copy of a rule is, or null. An exclusion by path does not leave the copy out.
+// A record of compaction that cannot be read changes nothing.
+function copyPaths(p, entry) {
+  const r = readJson(path.join(p.claudeDir, 'cheaper-rules', 'manifest.json'));
+  if (!r.ok) { const held = (entry.applied && entry.applied.copies) || {}; return (name) => held[name] || null; }
+  const sources = (r.exists && r.data && r.data.sources) || {};
+  return (name) => (sources['rules/' + name] ? path.join(p.rulesDir, 'cheaper-compact', 'rules', ...`${name}.md`.split('/')) : null);
+}
+
 function reconcile(p, entry, rules, verdicts, persist) {
   const byName = new Map(rules.map((r) => [r.name, r]));
-  const wanted = rules.filter((r) => verdicts[r.name] === 'candidate').map((r) => ({ name: r.name, list: [KEY], value: r.file, sig: r.sig }));
+  const a = entry.applied;
+  // An exclusion that stays is asked for again, so that its copy can join or leave it whatever the history says now.
+  const held = (r) => !!a && !HEAL.includes(verdicts[r.name]) && a.paths[a.names.indexOf(r.name)] === r.file
+    && !!a.sigs && a.sigs[r.name] === r.sig;
+  const copyOf = copyPaths(p, entry);
+  const wanted = rules.filter((r) => verdicts[r.name] === 'candidate' || held(r)).flatMap((r) => {
+    const item = { name: r.name, list: [KEY], value: r.file, sig: r.sig };
+    const copy = copyOf(r.name);
+    return copy ? [item, Object.assign({}, item, { value: copy, copy: true })] : [item];
+  });
   return core.reconcile(p, DIET, entry, wanted, (x) => {
     const r = byName.get(x.name);
     return !r || HEAL.includes(verdicts[x.name]) || x.sig !== r.sig;

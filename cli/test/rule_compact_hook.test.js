@@ -179,3 +179,14 @@ test('the memory total counts a loaded copy once and its excluded original not a
   const files = T.alwaysLoadedMemory(w.project).map((f) => f.file).filter((f) => f.startsWith(w.claude));
   assert.deepStrictEqual(files, [w.place('billing-steps')]);
 });
+
+test('a link that points nowhere in the rules folder hides no other rule', (t) => {
+  const w = hooked(t, ['billing-steps']);
+  const rules = path.join(w.claude, 'rules');
+  // Both sort before the rule, as the walk reads a folder in name order.
+  for (const name of ['a-gone', 'a-gone.md']) fs.symlinkSync(path.join(w.home, 'nowhere'), path.join(rules, name));
+  const files = T.alwaysLoadedMemory(w.project).map((f) => f.file).filter((f) => f.startsWith(w.claude));
+  assert.deepStrictEqual(files, [path.join(rules, 'billing-steps.md')]);
+  assert.match(told(w.start()), /rules\/billing-steps\.md/);
+});
+

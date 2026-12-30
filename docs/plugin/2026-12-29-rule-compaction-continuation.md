@@ -42,6 +42,12 @@ Scoring is `compare --answers` (`cli/src/rule_compact.js`).
 - A throwaway `CLAUDE_CONFIG_DIR` is still not logged in, so the by-hand steps above cannot run without settings
   changes in the real folder.
 
+## Second attempt (2026-12-30)
+
+- The script below was run with the six fixture rules and every folder temporary. The first writer call was refused:
+  HTTP 429, "You've hit your weekly limit · resets Jan 3, 2027 at 3pm (America/Los_Angeles)" (`claude` 2.1.346,
+  `claude-opus-5-5`). The run stopped there. 0 tokens. **SC-005, SC-006 and SC-007 stay `unverified`.**
+
 ## Re-running the build after the reset (SC-005)
 
 A scratch script, outside the repository: copy the six fixture rules to `<temp>/config/rules/`; call

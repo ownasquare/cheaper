@@ -85,6 +85,12 @@
   - Test: a new user sees `on` from `default`, in hook, guard, CLI and `describe()`; the empty variable gives `on`; `off` by choice, by variable, by kill switch and under Quality; in `CLIENT_SIDE` and in no profile; summary within 400 and proof within 600 characters, naming the user's own tokens, the settings file, and that equal behaviour was not measured; no other row changes.
   - Planted fault: remove the exception entry, and the release gate names the id; then remove the kill-switch line. Neighbours in `GW/tests/`: `test_rule_diet_feature.py`, `test_spend_notice_features.py`, `test_attribution_classes.py`, `test_every_feature_conformance.py`; `cli/test/features_groups.test.js`, `cli/test/profile_dashboard.test.js`, `cli/test/profile_cmd.test.js`.
   - Done when: they pass; switch states in the Features tab captured in light and dark and opened.
+  - 2026-12-30, screens: Features tab on a sandbox gateway with a temporary home, light and dark, both opened. The row
+    reads On, and after the fix in `0c6db6d4` the info panel shows the whole text in both. First capture found the first
+    sentence hidden under "Technical details" (it named `CLAUDE.md`). Images, kept outside git in the group's shared
+    notes folder under `014-captures/`: `features-rule-compact-light.jpg`, `features-rule-compact-dark.jpg`. Each row's
+    measurement placeholder was still loading in these two (no traffic in the sandbox).
+  - 2026-12-30: planted faults A to C of 2026-12-29 stand (handoff). Test results: see below.
   - 2026-12-29, order changed: landed before T011 has a result. T009 has real-program results; SC-005, SC-006 and SC-007 are `unverified` (weekly login limit, resets 2027-01-03). The owner asked for this switch on by default, so it is on `dev`; nothing is released or installed. Not ticked: the screen captures and those results are open.
 
 ## Slice 4: later, each on its own
