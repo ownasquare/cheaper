@@ -156,7 +156,7 @@ Source: the `rule_compact` row and its `_state_of` lines in `cli/assets/gateway/
 - Why on: the owner asked for it (spec, first and third quote). The release gate skips its proof check for
   `CLIENT_SIDE` rows, so the exception entry says what is not shown.
 - **Order changed on 2026-12-29:** T008 was to follow T009 and T011. It lands on `dev` without T011's result because
-  the Claude login reached its weekly limit (resets 2027-01-03). **Unverified:** SC-005, SC-006, SC-007. No equal model
+  the real run was refused by a usage limit (2026-12-29), unmeasured. **Unverified:** SC-005, SC-006, SC-007. No equal model
   behaviour and no saving is claimed. Nothing is released or installed.
 - Affects: the Features tab and profile payload (one more switch, on), `thrift.js`, `rule_watch.js`, the guard.
 

@@ -29,7 +29,7 @@ Later the same day, passed on by the coordinator in its own words: a set must be
 - This way of loading copies was seen in the real program, two versions, print mode (research Q1 to Q10). So were its traps: an excluded original with a missing copy means **no rule and no error**; a settings change made at session start comes too late for that session; a relative import in text that moved to another folder is lost without an error.
 - One switch in the registry is `on` by default today, `idle_thread_advisor`. The release gate requires the owner's own words in `docs/release/feature-exceptions.json` for that.
 - Spec 007 has no proof record for any feature yet.
-- **2026-12-30:** the switch is on by default on `dev` (`a2453be8`). SC-005 was tried twice; both times the CLI login's weekly limit refused the first call, so it stays `unverified`. A dangling link in the rules folder now costs only itself; before, it hid other rules from the hook's count (`03a9b853`).
+- **2026-12-30:** the switch is on by default on `dev` (`a2453be8`). SC-005 was tried on 2026-12-29 and 2026-12-30 and refused by a usage limit, unmeasured (`unverified`). A dangling link in the rules folder now costs only itself; before, it hid other rules from the hook's count (`03a9b853`).
 
 ## What "on by default" does
 
@@ -224,5 +224,4 @@ Fixed, with tests written and not yet run: M1 to M9, M11, M13 and M20. Still ope
 - **M18** documents that lag. Not done yet.
 - **M19** tests named there that are still missing. Not done yet.
 - **M21** low ones. Not built yet.
-- **C10** one login's limit detail in public files. Not done yet.
 - **M5, what stays:** a session under the desktop app that nobody reads (a sub-session, a scheduled task) reports `claude-desktop` as a person's does, as far as is known (`unverified`): it can give and use up a notice.
