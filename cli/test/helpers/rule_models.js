@@ -33,7 +33,7 @@ if (!argv.includes('--json-schema')) {
 } else {
   const input = fs.readFileSync(0, 'utf8');
   const writer = JSON.parse(arg('--json-schema')).required.includes('copy');
-  fs.appendFileSync(path.join(HERE, 'calls.jsonl'), JSON.stringify({ argv, child: process.env.CHEAPER_RULE_COMPACT_CHILD, role: writer ? 'writer' : 'reviewer', input, pid: process.pid }) + '\\n');
+  fs.appendFileSync(path.join(HERE, 'calls.jsonl'), JSON.stringify({ argv, child: process.env.CHEAPER_RULE_COMPACT_CHILD, address: process.env.ANTHROPIC_BASE_URL || null, role: writer ? 'writer' : 'reviewer', input, pid: process.pid }) + '\\n');
   const reply = () => {
     if (ctl.fail) process.exit(1);
     if (ctl.garbage) { console.log('not json'); return; }

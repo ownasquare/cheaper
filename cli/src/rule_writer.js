@@ -58,6 +58,64 @@ function findClaude(env) {
   return null;
 }
 
+// ---- FR-027: whose login an automatic call uses
+
+const PROVIDER_HOST = 'https://api.anthropic.com';
+// In the settings file's `env` any of these gives the program another key, address or provider, which no variable
+// of the caller can take back.
+const OTHER_IN_SETTINGS = /^(ANTHROPIC_(API_KEY|AUTH_TOKEN|CUSTOM_HEADERS|UNIX_SOCKET|[A-Z]+_(BASE_URL|API_KEY))|AWS_BEARER_TOKEN_BEDROCK|CLAUDE_CODE_USE_[A-Z_]+)$/;
+// In the caller's shell an address or a provider switch says where its own sessions go. A key or token alone does not:
+// it is dropped and the login is used.
+const OTHER_IN_SHELL = /^(ANTHROPIC_(UNIX_SOCKET|[A-Z_]*BASE_URL)|CLAUDE_CODE_USE_(BEDROCK|VERTEX|FOUNDRY))$/;
+const isSet = (v) => v !== undefined && v !== null && !/^(|0|false|no|off)$/i.test(String(v).trim());
+
+// The ports Cheaper recorded for its own gateway, as the plugin's link.js reads them.
+function ownPorts(cheaperDir, env) {
+  const read = (f) => { try { return fs.readFileSync(path.join(cheaperDir, f), 'utf8'); } catch { return ''; } };
+  const run = parseJson(read(path.join('run', 'runtime.json')));
+  const pid = /^port=(\d+)$/m.exec(read('gateway.pid'));
+  return [run && run.front_door && run.front_door.port, pid && pid[1], env.CHEAPER_PORT].map(Number).filter((p) => p > 0);
+}
+
+// The provider itself, or a gateway of Cheaper's on this machine (`cheaper connect` writes that address).
+function knownAddress(value, cheaperDir, env) {
+  if (!isSet(value) || String(value).replace(/\/$/, '') === PROVIDER_HOST) return true;
+  const m = /^http:\/\/(?:127\.0\.0\.1|localhost):(\d{1,5})\/?$/.exec(String(value));
+  return Boolean(m) && ownPorts(cheaperDir, env).includes(Number(m[1]));
+}
+
+/** Why an automatic run may make no call here, or null. It names the file and the key, never a value. */
+function otherAccount({ env, configDir, cheaperDir, managedFile }) {
+  const elsewhere = (name, where) => `${where} gives claude another address, key or provider (${name}), and a run by `
+    + 'itself uses only your own claude login; `cheaper rules compact build` builds with your setup';
+  for (const [name, value] of Object.entries(env)) {
+    if (!OTHER_IN_SHELL.test(name) || !isSet(value)) continue;
+    if (name === 'ANTHROPIC_BASE_URL' && knownAddress(value, cheaperDir, env)) continue;
+    return elsewhere(name, 'this shell');
+  }
+  for (const file of [path.join(configDir, 'settings.json'), managedFile].filter(Boolean)) {
+    let text;
+    try { text = fs.readFileSync(file, 'utf8'); } catch (e) {
+      if (e.code === 'ENOENT') continue;
+      return `${file} cannot be read, so whose login a call would use is not known`;
+    }
+    const doc = parseJson(text.replace(/^\uFEFF/, ''));
+    if (!doc) return `${file} cannot be read, so whose login a call would use is not known`;
+    if (isSet(doc.apiKeyHelper)) return elsewhere('apiKeyHelper', file);
+    for (const [name, value] of Object.entries(doc.env || {})) {
+      if (!OTHER_IN_SETTINGS.test(name) || !isSet(value)) continue;
+      if (name === 'ANTHROPIC_BASE_URL' && knownAddress(value, cheaperDir, env)) continue;
+      return elsewhere(name, file);
+    }
+  }
+  return null;
+}
+
+/** The environment of an automatic call: no key, token, address or provider switch of the caller's. */
+function ownLoginEnv(env) {
+  return Object.fromEntries(Object.entries(env).filter(([name]) => !/^(ANTHROPIC_|AWS_BEARER_TOKEN_|CLAUDE_CODE_USE_)/.test(name)));
+}
+
 const matches = (answered, asked) => (/^(opus|sonnet|haiku)$/.test(asked)
   ? answered.includes(asked) : answered === asked || answered.startsWith(`${asked}-`));
 
@@ -198,4 +256,4 @@ async function build(dir, o) {
   return end('not_built', state.reason || 'the copy could not be completed');
 }
 
-module.exports = { build, call, findClaude, CHILD, MODEL };
+module.exports = { build, call, findClaude, otherAccount, ownLoginEnv, CHILD, MODEL };

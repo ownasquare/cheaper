@@ -239,12 +239,14 @@ async function install(x, dir, run) {
   return got;
 }
 
-// FR-027: an automatic run uses the login the user already has, never another key. A build by hand keeps the env.
-function callEnv(x, run) {
-  if (run.hand) return x.p.env;
-  const { ANTHROPIC_API_KEY, ANTHROPIC_AUTH_TOKEN, ...rest } = x.p.env;
-  return rest;
-}
+// FR-027: an automatic run uses the login the user already has, never another key or address. A build by hand keeps
+// the environment as typed.
+const callEnv = (x, run) => (run.hand ? x.p.env : writer.ownLoginEnv(x.p.env));
+const otherAccount = (x) => writer.otherAccount({
+  env: x.p.env, configDir: x.p.claudeDir, cheaperDir: x.p.cheaperDir,
+  managedFile: x.o.managedFile || (x.p.platform === 'darwin'
+    ? '/Library/Application Support/ClaudeCode/managed-settings.json' : '/etc/claude-code/managed-settings.json'),
+});
 
 async function compactOne(x, src, run) {
   const W = require('./rule_work');
@@ -355,6 +357,8 @@ async function sync(opts) {
     const due = list.filter((s) => !s.installed && resting.has(s.path) && state.rejected[s.path] !== s.sha && !builtToday(x, s.path));
     const run = runOf(x, false);
     if (!due.length) return no('nothing', { files });
+    const elsewhere = otherAccount(x);
+    if (elsewhere) return no('another_account', { files, detail: elsewhere });
     // No call is paid for while the install would refuse the result.
     const refused = RC.preflight(rcOptions(x));
     if (refused) return no('cannot_install', { files, detail: refused });
@@ -459,6 +463,7 @@ function report(opts) {
   for (const r of recent) count.set(r.path, (count.get(r.path) || 0) + 1);
   const saved = new Map(rows.filter((r) => r.result === 'installed').map((r) => [r.path, r.bytesBefore - r.bytesAfter]));
   return {
+    noAutoBuild: otherAccount(x),
     runs: rows, tokensToday: usedToday(x), tokensUsed: rows.reduce((n, r) => n + (r.tokens || 0), 0),
     bytesSavedPerStart: [...saved.values()].reduce((n, v) => n + v, 0),
     changesTooOften: [...count].filter(([, n]) => n >= 3).map(([f]) => f),

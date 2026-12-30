@@ -1017,6 +1017,7 @@ function renderRuns(w) {
   for (const f of w.changesTooOften) out.push(`  ${f} changes too often to pay: cheaper rules compact skip ${f}`);
   if (w.waitUntil) out.push(`  ${w.paused ? 'paused' : 'waiting'} until ${new Date(w.waitUntil).toISOString()}`);
   if (w.skipped.length) out.push(`  skipped, as you asked: ${w.skipped.join(', ')}`);
+  if (w.noAutoBuild) out.push(`  nothing is built by itself here: ${w.noAutoBuild}`);
   return out;
 }
 

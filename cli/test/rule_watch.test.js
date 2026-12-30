@@ -364,3 +364,37 @@ test('an automatic run gets no API key or token; a build by hand keeps them (FR-
     assert.deepStrictEqual([...new Set(rows)], [`${hand},${hand}`]);
   }
 });
+
+test('another address or key for claude: an automatic run makes no call and says why (FR-027)', async () => {
+  const cases = [
+    ['the shell', (w) => { w.env.ANTHROPIC_BASE_URL = 'http://models.invented-host.test'; }, 'ANTHROPIC_BASE_URL'],
+    ['a provider switch', (w) => { w.env.CLAUDE_CODE_USE_BEDROCK = '1'; }, 'CLAUDE_CODE_USE_BEDROCK'],
+    ['a port Cheaper did not record', (w) => { w.env.ANTHROPIC_BASE_URL = 'http://127.0.0.1:4999'; }, 'ANTHROPIC_BASE_URL'],
+    ['the settings file, address', (w) => put(w.settings, '{"env":{"ANTHROPIC_BASE_URL":"http://models.invented-host.test"}}'), 'ANTHROPIC_BASE_URL'],
+    ['the settings file, key', (w) => put(w.settings, '{"env":{"ANTHROPIC_API_KEY":"invented-not-a-key"}}'), 'ANTHROPIC_API_KEY'],
+    ['the settings file, helper', (w) => put(w.settings, '{"apiKeyHelper":"/invented/helper"}'), 'apiKeyHelper'],
+    ['managed settings', (w) => put(w.o.managedFile, '{"env":{"ANTHROPIC_AUTH_TOKEN":"invented-not-a-token"}}'), 'ANTHROPIC_AUTH_TOKEN'],
+  ];
+  for (const [label, arrange, name] of cases) {
+    const w = world();
+    arrange(w);
+    const r = await sync(w);
+    assert.strictEqual(r.why, 'another_account', label);
+    assert.ok(r.detail.includes(name) && !/invented-not-a|models\.invented/.test(r.detail), `${label}: names the key, never a value`);
+    assert.strictEqual(w.calls().length, 0, label);
+    assert.ok(WATCH.report(w.o).noAutoBuild.includes(name), `${label}: status says it`);
+  }
+});
+
+test('Cheaper\'s own gateway and the provider address do not stop the run, and no address goes with a call (FR-027)', async () => {
+  const w = world();
+  put(path.join(w.home, '.cheaper', 'gateway.pid'), 'pid=1\nport=4123\n');
+  put(w.settings, '{"env":{"ANTHROPIC_BASE_URL":"http://127.0.0.1:4123"}}');
+  w.env.ANTHROPIC_BASE_URL = 'http://localhost:4123';
+  assert.strictEqual((await sync(w)).built.length, 2);
+  assert.ok(w.calls().length >= 4);
+  assert.deepStrictEqual([...new Set(w.calls().map((c) => c.address))], [null]);
+  const other = world();
+  put(other.settings, '{"env":{"ANTHROPIC_BASE_URL":"https://api.anthropic.com/"}}');
+  assert.strictEqual((await sync(other)).built.length, 2);
+});

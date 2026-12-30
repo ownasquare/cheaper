@@ -33,8 +33,25 @@ passed. The program has also stayed alive for 30 to more than 100 seconds after 
 line the call ends the program and keeps the answer. Before, it waited out the 10 minutes and dropped
 a complete reply.
 
-The calls inherit the user's environment, so they use whatever login his `claude` uses. No key is
-added.
+A build by hand inherits the user's environment as typed. An automatic run uses only the user's own claude login
+(FR-027), see "Whose login a run by itself uses" below. No key is ever added.
+
+## Whose login a run by itself uses (2026-12-30, max review)
+
+- The call's environment holds no `ANTHROPIC_*`, `AWS_BEARER_TOKEN_*` or `CLAUDE_CODE_USE_*` variable
+  (`ownLoginEnv()` in `rule_writer.js`).
+- No call is made (`another_account`; `status` says why, naming the file and the key, never a value) when
+  (`otherAccount()`): the shell names another address or switches the provider; the user's or the managed settings
+  file gives `claude` another address, key, token, key helper or provider in `env` or `apiKeyHelper`; or such a file
+  cannot be read.
+- Allowed as an address: none, the provider's, and `127.0.0.1` or `localhost` with a port that Cheaper recorded for
+  its own gateway (`cheaper connect` writes that address into the settings file).
+- `cheaper rules compact build` is not held back: typing it is the choice of that setup.
+- `unverified`: a login held in the system's key store, an `apiKeyHelper` set anywhere else than the two files read,
+  and a Cheaper gateway that was itself configured to forward to another host.
+- Seen with the real program (2.1.346 and 2.1.358, invented logins, throwaway homes, nothing left the machine): before
+  the change a run started as the automatic one is made requests to the other host; after it, none.
+- Tests: `rule_watch.test.js`, "another address or key" and "Cheaper's own gateway"; "no API key or token".
 
 ## The look and the run (FR-026 to FR-028)
 
@@ -106,7 +123,8 @@ Tests: the last four cases of `cli/test/rule_watch.test.js`. Blind spots: `specs
   there when the lock is taken (`rule_compact.js`, `install`).
 - FR-020: on Windows the automatic run and `build` build nothing, and `status` says so. The plugin's first notice
   (`thrift.js`) was not changed for Windows.
-- FR-027: calls of an automatic run do not get `ANTHROPIC_API_KEY` or `ANTHROPIC_AUTH_TOKEN`. A build by hand does.
+- FR-027: calls of an automatic run do not get `ANTHROPIC_API_KEY` or `ANTHROPIC_AUTH_TOKEN` (widened the same day,
+  see "Whose login a run by itself uses"). A build by hand does.
 
 ## Before a call is paid for (2026-12-30)
 
