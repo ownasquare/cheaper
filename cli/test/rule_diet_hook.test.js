@@ -14,7 +14,8 @@ const T = require(HOOK);
 const R = require('../src/rule_diet');
 
 const ENV_KEYS = ['HOME', 'CLAUDE_CONFIG_DIR', 'CHEAPER_HOOK_STATE', 'CLAUDE_PLUGIN_DATA', 'CHEAPER_FEATURES_FILE',
-  'CHEAPER_RULE_DIET', 'CHEAPER_LAYERS_DISABLE', 'CHEAPER_BIN', 'CHEAPER_MEMORY_BUDGET', 'CHEAPER_IDLE_ADVISOR'];
+  'CHEAPER_RULE_DIET', 'CHEAPER_LAYERS_DISABLE', 'CHEAPER_BIN', 'CHEAPER_MEMORY_BUDGET', 'CHEAPER_IDLE_ADVISOR',
+  'CHEAPER_SCRIPT_RUNNER'];
 const NOW = Date.parse('2026-12-29T12:00:00Z');
 const DAY = 86400000;
 
@@ -59,7 +60,9 @@ test('off with nothing on record starts nothing, writes no stamp and says what i
   const out = s.start(s.shop);
   assert.deepEqual(s.started, []);
   assert.ok(!fs.existsSync(path.join(s.state, 'rule-diet-started.json')));
-  assert.equal(out, fs.readFileSync(path.join(path.dirname(HOOK), 'context', 'router-policy.md'), 'utf8') + '\n' + T.THREAD_RULE);
+  const script = require('../assets/plugin/hooks/script_rule');
+  assert.equal(out, fs.readFileSync(path.join(path.dirname(HOOK), 'context', 'router-policy.md'), 'utf8') + '\n' + T.THREAD_RULE
+    + '\n' + script.rule('adaptive-model-router:' + script.AGENT_NAME));
 });
 
 for (const state of ['shadow', 'on']) {

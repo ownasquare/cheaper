@@ -13,12 +13,16 @@ const { spawnSync } = require('child_process');
 const HOOK = path.join(__dirname, '..', 'assets', 'plugin', 'hooks', 'thrift.js');
 const POLICY = fs.readFileSync(path.join(__dirname, '..', 'assets', 'plugin', 'hooks', 'context', 'router-policy.md'), 'utf8');
 const T = require(HOOK);
-const STARTED = POLICY + '\n' + T.THREAD_RULE; // the idle-thread advisor is on by default
+const SCRIPT = require('../assets/plugin/hooks/script_rule');
+const SCRIPT_LINE = SCRIPT.rule('adaptive-model-router:' + SCRIPT.AGENT_NAME);
+// The idle-thread advisor and the script runner are on by default.
+const STARTED = POLICY + '\n' + T.THREAD_RULE + '\n' + SCRIPT_LINE;
 
 const ENV_KEYS = ['HOME', 'CLAUDE_CONFIG_DIR', 'CHEAPER_HOOK_STATE', 'CLAUDE_PLUGIN_DATA', 'CHEAPER_POLICY_REFRESH',
   'CHEAPER_COMPACT_AT', 'CHEAPER_STALE_MINUTES', 'CHEAPER_MAX_TOOL_CALLS', 'CHEAPER_SESSION_TOKEN_CAP',
   'CHEAPER_TOOL_OUTPUT_CAP', 'CHEAPER_MEMORY_BUDGET', 'CHEAPER_COMPACT_GUIDE',
-  'CHEAPER_IDLE_ADVISOR', 'CHEAPER_FEATURES_FILE', 'CHEAPER_RULE_DIET', 'CHEAPER_LAYERS_DISABLE', 'CHEAPER_BIN'];
+  'CHEAPER_IDLE_ADVISOR', 'CHEAPER_FEATURES_FILE', 'CHEAPER_RULE_DIET', 'CHEAPER_LAYERS_DISABLE', 'CHEAPER_BIN',
+  'CHEAPER_SCRIPT_RUNNER'];
 
 function sandbox(t) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'thrift-'));
@@ -432,7 +436,9 @@ test('stdin garbage, empty stdin, and unknown events all exit 0 without blocking
 test('no network or write-outside code is imported by the hook script, and the only processes are the scorer and the rule sync', () => {
   const src = fs.readFileSync(HOOK, 'utf8');
   assert.ok(src.length > 1000, 'non-vacuity');
-  assert.deepEqual([...new Set([...src.matchAll(/require\('([^']+)'\)/g)].map((m) => m[1]))].sort(), ['./rule_guard', 'child_process', 'crypto', 'fs', 'os', 'path']);
+  assert.deepEqual([...new Set([...src.matchAll(/require\('([^']+)'\)/g)].map((m) => m[1]))].sort(),
+    ['./rule_guard', './script_rule', 'child_process', 'crypto', 'fs', 'os', 'path']);
+  // Spec 016: './script_rule' is the plugin's own sibling, loaded inside try/catch.
   // Spec 014 T007: './rule_guard' is the plugin's own sibling, used only for the switch.
   // Spec 011 SC-001: the plan gate's local scorer; spec 013 FR-017: one detached `cheaper rules sync`.
   assert.equal([...src.matchAll(/\bspawnSync\(/g)].length, 2, 'only the two scorer calls');

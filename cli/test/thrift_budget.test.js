@@ -59,6 +59,14 @@ test('the compaction guide stays inside its budget', () => {
   assert.ok(est(COMPACT_GUIDE) <= BUDGET.compactGuide);
 });
 
+test('the script runner instruction stays inside its budget', () => {
+  const script = require(path.join(PLUGIN, 'hooks', 'script_rule.js'));
+  const text = script.rule('adaptive-model-router:' + script.AGENT_NAME);
+  assert.ok(text.length > 400, 'non-vacuity');
+  assert.ok(text.length <= 800, `instruction ${text.length} characters > 800 (spec 016 FR-004)`);
+  assert.ok(script.OFF_LINE.length <= 160, 'withdrawal');
+});
+
 test('the policy debounce costs less than the policy at every prompt', () => {
   // Before 0.5.0 the policy was injected at session start AND on every prompt. Now: once at session start, then a
   // short reminder every CHEAPER_POLICY_REFRESH (25) prompts.

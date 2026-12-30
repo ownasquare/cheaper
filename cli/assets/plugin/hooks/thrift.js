@@ -22,6 +22,8 @@
 //                     matched against the command and never stored.
 //                     Rule diet (`rule_diet`, off by default, spec 013): at startup, at most once a day per project,
 //                     starts `cheaper rules sync` detached; says in one line which rules are not loaded here.
+//                     Script runner (`script_runner`, on by default, spec 016): one instruction to hand script runs to
+//                     the cheapest-model helper; one withdrawal line at the next prompt once it is off (script_rule.js).
 //   (Pre/PostToolUse are registered only while their limit is on: hooks/limit-*.json.)
 //   PreToolUse        tool-call cap per user prompt, so a runaway loop stops (#79).
 //   PostToolUse       cap oversized Bash / MCP output with a "more available"
@@ -108,14 +110,34 @@ function readJson(file, dflt) {
   try { return JSON.parse(fs.readFileSync(file, 'utf8')); } catch { return dflt; }
 }
 
+// True when the file was written.
 function writeJson(file, obj) {
-  if (!file) return;
+  if (!file) return false;
   try {
     fs.mkdirSync(path.dirname(file), { recursive: true });
     const tmp = file + '.' + process.pid + '.tmp';
     fs.writeFileSync(tmp, JSON.stringify(obj));
     fs.renameSync(tmp, file);
-  } catch { /* state is an optimisation; losing it only makes the hooks chattier */ }
+    return true;
+  } catch { return false; /* state is an optimisation; losing it only makes the hooks chattier */ }
+}
+
+// Spec 016: the shared script_rule.js holds the text, the switch and the table of what each event gets. The plugin
+// names its agent with the plugin's prefix, as Claude Code lists it.
+const SCRIPT_AGENT = 'adaptive-model-router:cheaper-script-runner';
+
+// {give, text}; the decision is recorded in `s.scriptTold`. A failure of any kind gives nothing, and so does an event
+// without a session id, whose state file is shared by every such session and could not be withdrawn from.
+function scriptStep(ev, s) {
+  const none = { give: '', text: '' };
+  if (!ev.session_id) return none;
+  try {
+    const script = require('./script_rule');
+    const next = script.step(ev, s.scriptTold, script.isOn(process.env));
+    if (next.told !== undefined) s.scriptTold = next.told;
+    const text = next.give === 'rule' ? script.rule(SCRIPT_AGENT) : next.give === 'off' ? script.OFF_LINE : '';
+    return { give: next.give, text };
+  } catch { return none; }
 }
 
 // What the refresh re-sends. The full policy goes out once per session (and again
@@ -1038,10 +1060,12 @@ function onSessionStart(ev, cfg, now) {
     try { compact = ruleCompact(now); } catch { /* never in the way of a session */ }
   }
   st.handoverTold = switches().block_handover;
-  writeJson(stateFile(ev.session_id), st);
+  const script = scriptStep(ev, st);
+  const wrote = writeJson(stateFile(ev.session_id), st);
   if (ev.source === 'startup') { try { startDietSync(ev.cwd, now, compact); } catch { /* never in the way of a session */ } }
   const lines = [ruleLine, mcpLine].map((fn) => { try { return fn(ev.cwd); } catch { return ''; /* no line */ } });
-  const policy = [startPolicy(), ...lines].filter(Boolean).join('\n');
+  // The instruction is given only when its record was written (FR-008a).
+  const policy = [startPolicy(), ...lines, script.give === 'rule' && !wrote ? '' : script.text].filter(Boolean).join('\n');
   return emit('SessionStart', policy, [unenforcedLimits(cfg), idle, compact && compact.note].concat(notes));
 }
 
@@ -1106,7 +1130,10 @@ function onUserPrompt(ev, cfg, now) {
     notes.push(gate.note);
     context = [context, gate.text].filter(Boolean).join('\n\n'); // after the policy or reminder, when one is due
   }
-  writeJson(file, s);
+  const script = scriptStep(ev, s);
+  const wrote = writeJson(file, s);
+  // The instruction needs its record; the withdrawal is given even without one (FR-008a).
+  if (script.give !== 'rule' || wrote) context = [context, script.text].filter(Boolean).join('\n\n');
   return emit('UserPromptSubmit', context, notes);
 }
 
