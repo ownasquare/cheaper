@@ -1,6 +1,6 @@
 'use strict';
 // Takes one fix at a time out of the source and says which tests notice. Run from the repository root of a throwaway
-// copy; `--check` only checks the anchors. Not part of the repository.
+// copy; `--check` only checks the anchors. Rows are added as tests are.
 const fs = require('fs');
 const path = require('path');
 const { spawnSync } = require('child_process');
@@ -104,6 +104,15 @@ const LIST = [
   ['M3 CRLF', MCP, "exec(text.replace(/\\r\\n/g, '\\n'))", "exec(text)", /^M3:/],
   ['M3 colons', MCP, "(.+?)(?::(?=\\s|$).*)?$/gm", "([^:\\n]+)/gm", /^M3:/],
   ['M3 comments', MCP, "map((x) => x.trim().replace(", "map((x) => x.replace(/\\s#.*$/, '').trim().replace(", /^M3:/],
+  // lines that no test held
+  ['status worktree, rules', RULE, "    p.folders = new Set(folders(p));\n", "", /status counts a removed worktree: rule diet/],
+  ['status worktree, MCP', MCP, "    p.folders = new Set(folders(p));\n", "", /status counts a removed worktree: MCP diet/],
+  ['incomplete carried', CORE, "    again.incomplete = again.incomplete || list.incomplete;\n", "", /cannot be listed at the first look/],
+  ['text: candidates', MCP, "if (s.candidates.seen) lines.push", "if (false) lines.push", /candidate count/],
+  ['text: switched off', MCP, "if (s.servers.some((x) => x.excluded)) lines.push", "if (false) lines.push", /candidate count/],
+  ['text: refused', MCP, "if (s.refused) lines.push", "if (false) lines.push", /why nothing is switched off/],
+  ['text: no servers', MCP, "if (!s.servers.length) lines.push", "if (false) lines.push", /there is no server/],
+  ['text: instructions stay', MCP, "if (s.servers.some((x) => x.instructionsStay)) {", "if (false) {", /sends its instructions/],
 ];
 
 const tests = (...files) => {

@@ -29,6 +29,15 @@ const other = G.sandbox();                                // a token file holdin
 fs.writeFileSync(other.tokenFile, 'ffffffffffffffffffffffffffffffff\n', { mode: 0o600 });
 test.after(() => { box.rm(); other.rm(); });
 
+test('the CLI copy of the profile payload fixture is byte for byte the gateway one', () => {
+  // The gateway's test_profiles_api.py pins its fixture to the real route; this one pins the CLI's copy to that file.
+  const gateway = path.join(__dirname, '..', 'assets', 'gateway', 'tests', 'fixtures', 'features_payload_profile.json');
+  const mine = path.join(__dirname, 'fixtures', 'features_payload_profile.json');
+  assert.ok(Object.keys(STATES).length === STATE_NAMES.length, 'the five states were read');
+  assert.ok(fs.readFileSync(mine).equals(fs.readFileSync(gateway)),
+    'copy cli/assets/gateway/tests/fixtures/features_payload_profile.json over cli/test/fixtures/features_payload_profile.json');
+});
+
 const clone = (o) => JSON.parse(JSON.stringify(o));
 const flat = (s) => String(s).replace(/\s+/g, ' ');
 

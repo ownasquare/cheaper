@@ -905,3 +905,61 @@ test('step 2: a run started by the hook stops reading after 120 seconds, one by 
   assert.equal(verdict(true), 'still reading');
   assert.equal(verdict(false), 'candidate');
 });
+
+// Lines that no test held (step 4 left them open): what `status` and the second listing see, and the text of `cheaper mcp`.
+
+for (const [name, mod] of DIETS) {
+  test('step 4: status counts a removed worktree: ' + name, () => {
+    const r = withRule(R.rig(), 'shadow');
+    const p = project(r);
+    R.git(p.dir, 'commit', '-q', '--allow-empty', '-m', 'first');
+    const lane = path.join(r.home, 'elsewhere', 'lane');
+    R.git(p.dir, 'worktree', 'add', '-q', lane);
+    p.write(path.join(r.claudeDir, 'projects', core.encode(lane), 's.jsonl'), USED, 0);
+    assert.equal(verdictOf(mod, p), 'used');
+    R.git(p.dir, 'worktree', 'remove', lane);
+    const s = mod.status(p.o);
+    assert.equal(mod === M ? R.verdicts(s)[PT] : s.rules.find((x) => x.name === 'billing-steps').verdict, 'used');
+  });
+}
+
+test('step 4: history that cannot be listed at the first look makes no candidate, though the second look can', { skip: cannotLock }, () => {
+  const p = project(R.rig());
+  const folder = path.dirname(p.write(path.join(p.folder + '--claude-worktrees-lane', 's.jsonl'), [R.prose('hello')], 0));
+  const open = fs.statSync(folder).mode & 0o777;
+  fs.chmodSync(folder, 0);
+  let first;
+  try { first = M.sync(Object.assign({}, p.o, { beforeWrite: () => fs.chmodSync(folder, open) })); } finally { fs.chmodSync(folder, open); }
+  assert.equal(R.verdicts(first)[PT], 'still reading');
+  assert.equal(R.verdicts(M.sync(p.o))[PT], 'candidate');
+});
+
+test('step 4: cheaper mcp text: a switched-off server, the candidate count and how to get it back', () => {
+  const { p } = applied();
+  const text = M.render(M.status(p.o));
+  assert.match(text, /parcel-tracker +off here/);
+  assert.ok(text.includes('candidates so far: 1, used afterwards: 0'), text);
+  assert.ok(text.includes('a switched-off server cannot show a call'), text);
+});
+
+test('step 4: cheaper mcp text: why nothing is switched off, and that there is no server', () => {
+  const r = R.rig({ mode: 'on' });
+  const p = r.project();
+  R.git(p.dir, 'init', '-q');
+  p.sessions(10, SESSION);
+  const refused = M.sync(p.o);
+  assert.ok(refused.refused, 'the settings file is not ignored by git, so nothing may be added');
+  assert.ok(M.render(refused).includes('nothing is switched off here: ' + refused.refused));
+  assert.ok(M.render(M.status(R.rig({ servers: [] }).project().o)).includes('no MCP servers seen'));
+});
+
+test('step 4: cheaper mcp text: a denied plugin server still sends its instructions', () => {
+  const r = R.rig({ mode: 'on' });
+  const kit = path.join(r.home, 'kit');
+  r.put(path.join(r.claudeDir, 'settings.json'), { enabledPlugins: { 'kit@shelf': true } });
+  r.put(path.join(r.claudeDir, 'plugins', 'installed_plugins.json'), { plugins: { 'kit@shelf': [{ installPath: kit }] } });
+  r.put(path.join(kit, '.mcp.json'), { mcpServers: { 'star-chart': { command: '/opt/invented/bin' } } });
+  const p = project(r);
+  p.sessions(10, [R.had(PT), R.call('mcp__parcel-tracker__find'), R.instructions('plugin:kit:star-chart')]);
+  assert.ok(M.render(M.sync(p.o)).includes('A server switched off by permissions.deny still starts'));
+});
