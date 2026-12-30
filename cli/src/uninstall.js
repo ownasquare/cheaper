@@ -343,8 +343,15 @@ function autostartPresent() {
 
 // Programmatic entry point (used by the desktop app). Returns per-component results.
 function uninstall({ components, purge } = {}) {
-  const keys = components && components.length ? components : COMPONENTS.map((x) => x.key);
+  const keys = components && components.length ? components.slice() : COMPONENTS.map((x) => x.key);
   const results = [];
+
+  // Without the CLI or the plugin nothing would ever take the diets' entries back, so they are restored too.
+  if (keys.includes('cli') || keys.includes('plugin')) {
+    for (const d of DIETS) {
+      try { if (!keys.includes(d.key) && require(d.module).recordCount({})) keys.push(d.key); } catch { /* reported by --purge */ }
+    }
+  }
 
   // Set to disable()'s own failure text the moment a deregistration row comes back
   // ok:false. --purge already refuses outright in that state (below); the ORDINARY

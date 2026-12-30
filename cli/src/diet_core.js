@@ -97,43 +97,62 @@ function worktreePaths(root) {
       { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], timeout: 5000 });
     return out.split('\n').filter((l) => l.startsWith('worktree ')).map((l) => l.slice(9));
   } catch {
-    return [];
+    return null;
   }
 }
 
 // Every transcript of the last 30 days that is evidence for this project, newest first. `counted` marks the main
-// sessions of the project and its worktrees (only they count toward the session minimum).
+// sessions of the project and its worktrees (only they count toward the session minimum). `list.incomplete` says that
+// some of the history could not be listed, so nothing may be judged unused; `list.folders` holds digests of the counted
+// folders, which a diet stores so that the history of a removed worktree (`p.folders`) still counts.
 function transcripts(p, now) {
   const enc = encode(p.root);
-  const own = new Set([enc, ...worktreePaths(p.root).map(encode)]);
+  const trees = worktreePaths(p.root);
+  const own = new Set([enc, ...(trees || []).map(encode)]);
   const base = '-' + encode(path.basename(p.root)) + '-';
-  const isCounted = (n) => own.has(n) || n.startsWith(enc + '--claude-worktrees-') || (n.includes('-worktrees-') && n.includes(base));
+  const isCounted = (n) => own.has(n) || n.startsWith(enc + '--claude-worktrees-') || (n.includes('-worktrees-') && n.includes(base))
+    || !!(p.folders && p.folders.has(sha(n).slice(0, 16)));
   const since = now - WINDOW_DAYS * DAY_MS;
   const found = [];
-  let dirs = [];
-  try { dirs = fs.readdirSync(p.projectsDir); } catch { return found; }
-  const list = (d) => { try { return fs.readdirSync(d); } catch { return []; } };
+  const folders = [];
+  let incomplete = trees === null && exists(path.join(p.root, '.git'));
+  const list = (d) => {
+    try { return fs.readdirSync(d); } catch (e) {
+      if (e.code !== 'ENOENT' && e.code !== 'ENOTDIR') incomplete = true;
+      return [];
+    }
+  };
+  const dirs = list(p.projectsDir);
   const add = (file, sub, counted) => {
     try {
       const st = fs.statSync(file);
       if (st.isFile() && st.mtimeMs >= since) {
         found.push({ file, key: sha(file).slice(0, 16), size: st.size, mtime: st.mtimeMs, day: Math.floor(st.mtimeMs / DAY_MS), sub, counted });
       }
-    } catch { /* gone */ }
+    } catch (e) { if (e.code !== 'ENOENT') incomplete = true; }
+  };
+  // Subagent transcripts, at any depth below `subagents/`.
+  const below = (d, depth) => {
+    for (const n of list(d)) {
+      if (n.endsWith('.jsonl')) add(path.join(d, n), true, false);
+      else if (depth < 4) below(path.join(d, n), depth + 1);
+    }
   };
   for (const d of dirs) {
     const counted = isCounted(d);
     if (!counted && !d.startsWith(enc + '-')) continue;
+    if (counted) folders.push(sha(d).slice(0, 16));
     const dir = path.join(p.projectsDir, d);
     for (const n of list(dir)) {
       if (n.endsWith('.jsonl')) add(path.join(dir, n), false, counted);
-      else for (const s of list(path.join(dir, n, 'subagents'))) if (s.endsWith('.jsonl')) add(path.join(dir, n, 'subagents', s), true, false);
+      else below(path.join(dir, n, 'subagents'), 0);
     }
   }
-  return found.sort((a, b) => b.mtime - a.mtime);
+  found.sort((a, b) => b.mtime - a.mtime);
+  return Object.assign(found, { incomplete, folders });
 }
 
-// Calls `line` for every line of the first `t.size` bytes. False when time ran out or the file could not be read.
+// Calls `line` for every line of the first `t.size` bytes. False when time ran out, null when the file could not be read.
 function readLines(t, expired, line) {
   let fd;
   try {
@@ -158,7 +177,7 @@ function readLines(t, expired, line) {
     if (carry.length) line(Buffer.concat(carry).toString('utf8'));
     return true;
   } catch {
-    return false;
+    return null;
   } finally {
     if (fd !== undefined) try { fs.closeSync(fd); } catch { /* ignore */ }
   }
@@ -183,8 +202,8 @@ function scan(scanners, list, expired, save) {
         if (rec) sink.record(rec, t);
       }
     });
-    for (const sink of sinks) sink.end(done);
-    if (!done) break;
+    for (const sink of sinks) sink.end(done === true);
+    if (done === false) break;
     if (save && Date.now() - lastSave > 10000) { save(); lastSave = Date.now(); }
   }
 }
@@ -195,21 +214,33 @@ function alive(pid) {
   try { process.kill(pid, 0); return true; } catch (e) { return e.code === 'EPERM'; }
 }
 
-// Returns a release function, or null when another process holds the lock.
+// Returns a release function, or null when another process holds the lock. Each holder writes its own token, and
+// releases only a lock that still carries it.
 function tryLock(file, staleMs) {
+  const token = crypto.randomBytes(8).toString('hex');
+  const readLock = (f) => { try { return fs.readFileSync(f, 'utf8'); } catch { return null; } };
   for (let i = 0; i < 2; i++) {
     try {
-      fs.writeFileSync(file, JSON.stringify({ pid: process.pid, at: Date.now() }), { flag: 'wx', mode: 0o600 });
-      return () => { try { fs.unlinkSync(file); } catch { /* gone */ } };
+      fs.writeFileSync(file, JSON.stringify({ pid: process.pid, at: Date.now(), token }), { flag: 'wx', mode: 0o600 });
+      return () => {
+        if (!String(readLock(file)).includes(token)) return;
+        try { fs.unlinkSync(file); } catch { /* gone */ }
+      };
     } catch (e) {
       if (e.code !== 'EEXIST') return null;
+      const text = readLock(file);
       let held = null;
-      try { held = JSON.parse(fs.readFileSync(file, 'utf8')); } catch { /* half written */ }
+      try { held = JSON.parse(text); } catch { /* half written */ }
       let age = 0;
       try { age = Date.now() - fs.statSync(file).mtimeMs; } catch { continue; }
       const stale = held ? Date.now() - held.at > staleMs || !alive(held.pid) : age > staleMs;
       if (!stale) return null;
-      try { fs.unlinkSync(file); } catch { /* another process took it */ }
+      // Another process may have replaced the stale lock since it was read: what is moved away is checked, and a
+      // live lock moved by mistake is put back.
+      const aside = file + '.stale-' + token;
+      try { fs.renameSync(file, aside); } catch { continue; }
+      if (readLock(aside) !== text) { try { fs.linkSync(aside, file); } catch { /* a newer one is there */ } }
+      try { fs.unlinkSync(aside); } catch { /* gone */ }
     }
   }
   return null;
@@ -356,8 +387,10 @@ function otherNotes(p, file) {
 }
 
 // Under `on`, this project's file is brought to the verdicts. `wanted` are the items the verdicts ask for and `heals`
-// says which recorded items must go. Returns why nothing was added, or null. The caller holds the write lock.
-function reconcile(p, diet, entry, wanted, heals) {
+// says which recorded items must go. `persist` saves the record: it is called before the settings file is written, so
+// an entry is never in a file without being on record. Returns why nothing was added, or null. The caller holds the
+// write lock.
+function reconcile(p, diet, entry, wanted, heals, persist) {
   const a = entry.applied;
   if (a) {
     const why = unreadableReason(a.file, diet.lists);
@@ -366,17 +399,21 @@ function reconcile(p, diet, entry, wanted, heals) {
     const data = readJson(a.file).data;
     const items = diet.items(a);
     const gone = items.filter((x) => !(getList(data, x.list) || []).includes(x.value));
-    entry.declined = [...new Set([...(entry.declined || []), ...gone.map((x) => x.name)])];
+    // A record left `pending` by a run that stopped before its write lists entries the user never saw.
+    if (!a.pending) entry.declined = [...new Set([...(entry.declined || []), ...gone.map((x) => x.name)])];
+    delete a.pending;
     const drop = new Set(gone.map(itemId));
-    for (const x of items) if (heals(x)) drop.add(itemId(x));
+    // An entry that is no longer the one asked for under that name (another list, another path) goes too.
+    const asked = new Map(wanted.map((x) => [x.name, itemId(x)]));
+    for (const x of items) if (heals(x) || (asked.has(x.name) && asked.get(x.name) !== itemId(x))) drop.add(itemId(x));
     if (drop.size) {
       const failed = removeEntries(p, diet, entry, drop);
       if (failed) return failed;
     }
   }
   const declined = new Set(entry.declined || []);
-  const held = new Set(entry.applied ? diet.items(entry.applied).map((x) => x.name) : []);
-  const open = wanted.filter((x) => !declined.has(x.name) && !held.has(x.name));
+  const held = new Set(entry.applied ? diet.items(entry.applied).map(itemId) : []);
+  const open = wanted.filter((x) => !declined.has(x.name) && !held.has(itemId(x)));
   if (!open.length) return null;
   const file = settingsFile(p);
   const why = addRefusal(p, diet.lists, diet.label) || (diet.refuse ? diet.refuse(open) : null);
@@ -385,6 +422,7 @@ function reconcile(p, diet, entry, wanted, heals) {
   const data = prior.data;
   const add = open.filter((x) => !(getList(data, x.list) || []).includes(x.value));    // the user's own entry is never recorded
   if (!add.length) return null;
+  const before = entry.applied && JSON.parse(JSON.stringify(entry.applied));
   const made = entry.applied || diet.made(file, { createdFile: !prior.exists, createdDir: !exists(path.dirname(file)) });
   const created = [];
   for (const x of add) {
@@ -403,31 +441,71 @@ function reconcile(p, diet, entry, wanted, heals) {
   made.createdDir = made.createdDir || other.createdDir;
   diet.addCreated(made, created.concat([...other.createdKeys]));
   fs.mkdirSync(path.dirname(file), { recursive: true });
-  if (!writeSettings(p, file, data, prior)) return file + ' changed while it was being written';
   for (const x of add) diet.add(made, x);
   made.at = new Date().toISOString();
+  made.dirId = dirId(file);
+  made.pending = true;
   entry.applied = made;
+  if (persist) persist();
+  let written = false;
+  try { written = writeSettings(p, file, data, prior); } finally {
+    if (!written) {
+      if (before) entry.applied = before; else delete entry.applied;
+      if (persist) persist();
+    }
+  }
+  if (!written) return file + ' changed while it was being written';
+  delete made.pending;
   return null;
 }
 
 // ---------------------------------------------------------------------------- records and runs
-// A diet also gives `paths(opts)`, `mode(opts)`, `load(p)` and `prepare(p, now, list)`.
+// A diet also gives `command`, `paths(opts)`, `mode(opts)`, `load(p)`, `folders(p)` and `prepare(p, now, list)`.
 
 const saveRecord = (p, rec) => writeJsonAtomic(p.record, rec, null, 0o600);
 
 // A record that cannot be read may be the only list of entries: it is never written over or purged.
-const recordBroken = (p) => { const r = readJson(p.record); return r.exists && !r.ok; };
+const recordBroken = (p) => !readJson(p.record).ok;
 
 const hasApplied = (rec) => Object.values(rec.projects).some((v) => v.applied);
 
-// Every recorded entry of every project (or only those of `names`). A file that cannot be edited keeps its record.
-function removeEverywhere(p, diet, rec, names) {
+// Which folder an entry was written in; it stays the same when the project is renamed or moved on one volume.
+function dirId(file) {
+  try { const st = fs.statSync(path.dirname(file)); return st.dev + ':' + st.ino; } catch { return null; }
+}
+
+// A project that was renamed keeps its entries but not its record: the record follows the folder.
+function adopt(p, rec) {
+  const own = rec.projects[p.root];
+  if (own && own.applied) return;
+  const file = settingsFile(p);
+  const id = exists(path.dirname(file)) ? dirId(file) : null;
+  if (!id) return;
+  for (const [root, entry] of Object.entries(rec.projects)) {
+    if (root === p.root || !entry.applied || entry.applied.dirId !== id || exists(root)) continue;
+    entry.applied.file = file;
+    rec.projects[p.root] = Object.assign({}, own, entry);
+    delete rec.projects[root];
+    return;
+  }
+}
+
+// Every recorded entry of every project (or only those of `names`). A file that cannot be edited keeps its record, and
+// so does a project whose folder is not there: it may be on a volume that is not mounted. `forgetMissing` drops those.
+function removeEverywhere(p, diet, rec, names, forgetMissing) {
   const results = [];
   for (const [root, entry] of Object.entries(rec.projects)) {
     if (!entry.applied) continue;
     const drop = diet.items(entry.applied).filter((x) => !names || names.includes(x.name)).map(itemId);
     if (!drop.length) continue;
-    const why = removeEntries(p, diet, entry, new Set(drop));
+    let why;
+    if (!exists(root)) {
+      if (forgetMissing) { delete entry.applied; results.push({ root, action: 'forgotten' }); continue; }
+      why = 'the project folder is not there (moved, deleted or not mounted); if it is gone for good, run `'
+        + diet.command + ' restore --forget-missing`';
+    } else {
+      try { why = removeEntries(p, diet, entry, new Set(drop)); } catch (e) { why = root + ' could not be written (' + (e.code || e.message) + ')'; }
+    }
     results.push({ root, action: why ? 'left' : 'restored', reason: why || undefined });
   }
   return results;
@@ -449,7 +527,9 @@ function byUser(diet, opts, change) {
   const out = withWriteLock(p, () => {
     const rec = diet.load(p);
     rec.epoch += 1;
+    adopt(p, rec);
     const results = change.run(p, rec);
+    if (results.error) return { ok: false, results: [], pending: 0, error: results.error };
     saveRecord(p, rec);
     return { ok: !results.some((r) => r.action === 'left'), results, pending: recordCount(diet, opts) };
   });
@@ -469,12 +549,13 @@ function sync(diets, opts) {
     if (state !== 'on' && exists(p.record) && hasApplied(diet.load(p))) {
       x.restored = withWriteLock(p, () => {
         const rec = diet.load(p);
+        adopt(p, rec);
         const results = removeEverywhere(p, diet, rec);
         saveRecord(p, rec);
         return results;
       }) || [];
     }
-    if (state === 'off') x.out = { ok: true, state, skipped: 'off', restored: x.restored };
+    if (state === 'off' || o.restoreOnly) x.out = { ok: true, state, skipped: state === 'off' ? 'off' : 'restore only', restored: x.restored };
   }
   const live = all.filter((x) => !x.out);
   if (live.length) {
@@ -492,8 +573,10 @@ function scanAndWrite(live, base, o) {
   const until = clock() + (o.limitMs !== undefined ? o.limitMs : (o.auto ? AUTO_LIMIT_MS : HAND_LIMIT_MS));
   const expired = () => clock() >= until;
   const now = o.now || Date.now();
+  base.folders = new Set(live.flatMap((x) => x.diet.folders(x.p)));
   const list = transcripts(base, now);
   for (const x of live) {
+    if (!exists(x.p.record)) withWriteLock(x.p, () => { if (!exists(x.p.record)) saveRecord(x.p, x.diet.load(x.p)); });
     x.epoch = x.diet.load(x.p).epoch;
     x.run = x.diet.prepare(x.p, now, list);
   }
@@ -503,6 +586,7 @@ function scanAndWrite(live, base, o) {
   const late = live.filter((x) => x.run.relist);
   if (late.length) {
     const again = transcripts(base, now);
+    again.incomplete = again.incomplete || list.incomplete;
     for (const x of late) x.run.relist(again);
     scan(late.map((x) => x.run.scanner), again, expired);
   }
@@ -511,6 +595,7 @@ function scanAndWrite(live, base, o) {
   for (const x of live) {
     const out = withWriteLock(x.p, () => {
       const rec = x.diet.load(x.p);
+      adopt(x.p, rec);
       // A restore or keep made during the scan, or a switch turned since, wins over this run.
       if (rec.epoch !== x.epoch || x.diet.mode(o) !== x.state || !exists(x.p.cheaperDir)) return { ok: true, state: x.state, skipped: 'changed' };
       return Object.assign(x.run.commit(rec, now, x.state), { restored: x.restored });
@@ -522,5 +607,5 @@ function scanAndWrite(live, base, o) {
 module.exports = {
   DAY_MS, STATES, sha, exists, resolveRoot, basePaths, mode, encode, transcripts, readLines, scan,
   tryLock, withWriteLock, settingsFile, getList, unreadableReason, writeSettings, addRefusal, removeEntries, reconcile,
-  saveRecord, recordBroken, hasApplied, removeEverywhere, recordCount, byUser, sync,
+  saveRecord, recordBroken, hasApplied, removeEverywhere, recordCount, byUser, adopt, sync,
 };

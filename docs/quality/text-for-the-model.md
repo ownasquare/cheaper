@@ -64,7 +64,7 @@ Two texts reach the model, only once a set is installed (the switch's shipped de
   settings entry was removed by hand, so the full rules are used; in this project these rules do not apply, although
   they loaded; changed since checked, full text used.
 
-The plugin hook (`thrift.js`, 0.5.23) adds nothing for the model: its first notice and run notices are shown to the user.
+The plugin hook (`thrift.js`, 0.5.24) adds nothing for the model: its first notice and run notices are shown to the user.
 
 ## The Opus solver (plugin 0.5.6)
 

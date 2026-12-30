@@ -9,8 +9,14 @@ is `cheaper@0.4.2`.
 
 ## Unreleased
 
+### Fixed
+- **Rule diet and MCP diet** (both still off by default), from their first code review: a moved or unmounted project no
+  longer loses its undo record, a restore made during the first scan is no longer undone, servers named by hooks and
+  agents are no longer switched off, `keep` refuses a name that means nothing, and history that cannot be read no longer
+  counts as unused. See the review sections of the two docs in `docs/plugin/`.
+
 ### Added
-- **Rule compaction in the background** (plugin 0.5.23; the switch is still off by default). `cheaper rules compact
+- **Rule compaction in the background** (plugin 0.5.24; the switch is still off by default). `cheaper rules compact
   build` writes and checks shorter copies with two runs of your own `claude`, and `skip` leaves a file out. With the
   switch on, Cheaper looks for new and changed rule files after a session start or a command, within limits (one run at
   a time, 300,000 tokens a day, one build of a file a day). Claude Code tells you before the first run and after each
