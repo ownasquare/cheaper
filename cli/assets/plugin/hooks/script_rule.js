@@ -56,10 +56,18 @@ function isOn(env = process.env) {
 
 /**
  * What a session event gets. `told`: true when the session holds the instruction and no withdrawal since, else false
- * or undefined. Returns {give: 'rule' | 'off' | '', told}. A withdrawal has one place only: the next prompt.
+ * or undefined. Returns {give: 'rule' | 'off' | '', told}. A withdrawal has one place only: the next prompt. So has the
+ * instruction after a withdrawal when the session is resumed: at a resume Claude Code drops a start text that the
+ * conversation already holds (seen in 2.1.346), so it would not arrive and the session would count as told.
+ *
+ * Claude Code runs the start hook again after a compaction, also inside an agent of the session (`agent_id`). The line
+ * is for the session: an agent has no prompt at which it could be withdrawn, and its event must not mark the session as
+ * told.
  */
 function step(event, told, on) {
+  if (event.agent_id) return { give: '', told };
   if (event.hook_event_name === 'SessionStart') {
+    if (on && told === false && event.source === 'resume') return { give: '', told };
     if (on) return { give: 'rule', told: true };
     const emptyContext = !event.source || event.source === 'startup' || event.source === 'clear';
     return { give: '', told: emptyContext ? false : told };

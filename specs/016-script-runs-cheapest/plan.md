@@ -32,10 +32,12 @@ Node 16 or later (`cli/package.json`), no dependencies (`cli/`); Python for the 
    |---|---|---|
    | start: `startup`, `clear` or no source | give the instruction, told = yes | nothing, told = no |
    | start: `resume`, `compact`, `fork` | give the instruction, told = yes | nothing, told **unchanged** |
+   | start: `resume`, told = no | nothing, told **unchanged** | nothing, told **unchanged** |
    | prompt, told = yes | nothing | give `OFF_LINE`, told = no |
    | prompt, told = no or not recorded | give the instruction, told = yes | nothing |
+   | any of these inside an agent (`agent_id`) | nothing, told **unchanged** | nothing, told **unchanged** |
 
-   So the withdrawal has one place only: the next prompt.
+   So the withdrawal has one place only: the next prompt. So has the instruction after a withdrawal when the session is resumed (2026-12-30): Claude Code 2.1.346 leaves out a start text that the resumed conversation already holds. Given at the start, the instruction did not reach the model, the record said told, and the session stayed withdrawn for good.
 2. **Plugin.** `thrift.js` loads it the way it loads `rule_guard` (`require` in try/catch). The text has the agent name `adaptive-model-router:cheaper-script-runner`; the standalone hook passes `cheaper-script-runner`. (`RULE` below means that text.) It is the last line of the start output, after the diet lines, and is **not** put into `startPolicy()`: `onUserPrompt` calls that too when it saw no start, and would then give the text twice. Both handlers call `step` and keep the answer in `s.scriptTold`. `writeJson` swallows its errors today, so it must return whether it wrote; `RULE` is dropped when it did not, or when `stateFile` is null or the event has no session id (`stateFile` turns a missing id into the shared name `unknown`). Everything new sits in its own try/catch: an error in `handle` would otherwise cut the start output down to the bare policy. `hooks.json` does not change.
 3. **Proposed instruction** (T001 may shorten it; every clause of FR-004 stays):
 
@@ -78,6 +80,7 @@ Shared files with other threads: `features.py`, `thrift.js`, `plugin.json`, `con
 - Hook, standalone: standard input is Claude Code's event JSON; output is `{"hookSpecificOutput":{"hookEventName":...,"additionalContext":...}}` or nothing; always exit 0; no network.
 - Features API: one more row in the existing shape; no new field.
 - Helper's answer: per command `PASS|FAIL|NOT RUN|UNKNOWN`, `exit`, `pass/fail/skip` when printed, failing names, first error lines, log path.
+- Helper's log: the file that Claude Code's shell tool writes for a background command, outside the repository. Its last line is `[exited with code N]` or `[killed]` (seen in 2.1.346). Without an exit code and without the run's own final summary, a reader answers `UNKNOWN`. A log of the helper's own (`> <log>`) is not used: in the default permission mode it needs an approval that the command alone does not.
 
 ## App mandate
 

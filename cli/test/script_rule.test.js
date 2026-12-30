@@ -73,6 +73,30 @@ test('the agent: fields, tools, the condition and the body (FR-001 to FR-003)', 
   assert.match(body, /Never report as passed something you did not read/);
 });
 
+test('the agent: whose exit code counts, where the log is, and a run that was cut short (FR-002)', (t) => {
+  const body = AGENT.split(/^---$/m).slice(2).join('---').replace(/\s+/g, ' ');
+  assert.match(body, /background option \(`run_in_background`\) and its longest time limit/);
+  assert.match(body, /a log outside the repository/);
+  assert.match(body, /add nothing to the command, no pipe, no redirect and no `; echo`/);
+  assert.match(body, /If the tool has no such option, call the command directly: no error then means exit code 0, and a time-out is `UNKNOWN`/);
+  assert.match(body, /The tool's own notice that the command ended counts too/);
+  assert.match(body, /Do not answer before the end/);
+  assert.match(body, /`PASS` only when the run reached its end, its exit code is 0 and its output reports no failure/);
+  assert.match(body, /ends with `\[killed\]`, or that has neither an exit code nor a final summary of the whole run, is from a run that was cut short: `UNKNOWN`/);
+  // The wait it gives, on logs as Claude Code 2.1.346 writes them.
+  const wait = (body.match(/`until (grep [^`]* <log>); do sleep \d+; done; (tail [^`]* <log>)`/) || []).slice(1);
+  assert.equal(wait.length, 2, 'the body gives a wait and the last lines');
+  if (process.platform === 'win32') return;
+  const log = path.join(home(t), 'run.log');
+  const sh = (command) => spawnSync('/bin/sh', ['-c', command.replace('<log>', () => log)], { encoding: 'utf8', timeout: 20000 });
+  for (const [text, ended] of [['', false], ['9 passed\n', false], ['a step that exited with code 1\n', false],
+    ['9 passed\n\n[exited with code 0]\n', true], ['1 failed\n\n[exited with code 7]\n', true], ['5 passed\n\n[killed]\n', true]]) {
+    fs.writeFileSync(log, text);
+    assert.equal(sh(wait[0]).status === 0, ended, JSON.stringify(text));
+    if (ended) assert.ok(sh(wait[1]).stdout.endsWith(text.slice(-10)), JSON.stringify(text));
+  }
+});
+
 test('cheapest is tied to the price catalog (FR-005, FR-006)', () => {
   const catalog = require(path.join(__dirname, '..', 'assets', 'gateway', 'app', 'model_prices.json'));
   const cheap = catalog.representative.anthropic.cheap;
@@ -115,8 +139,15 @@ test('step follows every row of the table in plan section 1', () => {
     assert.deepEqual(S.step(start(source), true, false), { give: '', told: false });
   }
   for (const source of ['resume', 'compact', 'fork']) {
-    assert.deepEqual(S.step(start(source), undefined, true), { give: 'rule', told: true });
+    for (const told of [true, undefined]) assert.deepEqual(S.step(start(source), told, true), { give: 'rule', told: true });
     for (const told of [true, false, undefined]) assert.deepEqual(S.step(start(source), told, false), { give: '', told });
+  }
+  assert.deepEqual(S.step(start('resume'), false, true), { give: '', told: false }, 'left to the next prompt');
+  for (const source of ['compact', 'fork']) assert.deepEqual(S.step(start(source), false, true), { give: 'rule', told: true });
+  for (const event of [start('startup'), start('resume'), start('compact'), prompt]) {
+    for (const told of [true, false, undefined]) {
+      for (const on of [true, false]) assert.deepEqual(S.step({ ...event, agent_id: 'x1' }, told, on), { give: '', told });
+    }
   }
   assert.deepEqual(S.step(prompt, true, true), { give: '', told: true });
   assert.deepEqual(S.step(prompt, true, false), { give: 'off', told: false });
@@ -141,19 +172,25 @@ function sandbox(t, { agent = true, plugin } = {}) {
     fs.writeFileSync(path.join(claude, 'settings.json'), JSON.stringify({ enabledPlugins: { [S.PLUGIN_ID]: plugin } }));
   }
   const state = path.join(root, '.cheaper', 'script-rule.json');
-  const run = (event, env = {}, raw) => {
-    const r = spawnSync(process.execPath, [HOOK], {
-      input: raw !== undefined ? raw : JSON.stringify(event),
-      env: { PATH: process.env.PATH, HOME: root, USERPROFILE: root, CLAUDE_CONFIG_DIR: claude, ...env },
+  const node = (args, input, env) => {
+    const r = spawnSync(process.execPath, args, {
+      input, env: { PATH: process.env.PATH, HOME: root, USERPROFILE: root, CLAUDE_CONFIG_DIR: claude, ...env },
       encoding: 'utf8', timeout: 20000,
     });
     assert.equal(r.status, 0, r.stderr);
-    if (!r.stdout) return '';
-    const out = JSON.parse(r.stdout).hookSpecificOutput;
+    return r.stdout;
+  };
+  const run = (event, env = {}, raw) => {
+    const printed = node([HOOK], raw !== undefined ? raw : JSON.stringify(event), env);
+    if (!printed) return '';
+    const out = JSON.parse(printed).hookSpecificOutput;
     assert.equal(out.hookEventName, event.hook_event_name);
     return out.additionalContext;
   };
-  return { root, claude, state, run };
+  // The same with a record that can be read and not written: a folder has the name of the hook's temporary file.
+  const unwritable = (event, env = {}) => node(['-e', `require('fs').mkdirSync(${JSON.stringify(state)} + '.' + process.pid + '.tmp');
+    process.stdout.write(require(${JSON.stringify(HOOK)}).standalone(${JSON.stringify(event)}));`], '', env);
+  return { root, claude, state, run, unwritable };
 }
 
 const start = (sid, source = 'startup') => ({ hook_event_name: 'SessionStart', session_id: sid, source });
@@ -183,6 +220,24 @@ test('standalone: a resume or a compaction after an off still gets the withdrawa
   assert.equal(s.run(ask('z'), OFF), '');
 });
 
+test('standalone: withdrawn, switched on again and resumed, the next prompt gives it and not the start', (t) => {
+  const s = sandbox(t);
+  s.run(start('r'));
+  assert.equal(s.run(ask('r'), OFF), S.OFF_LINE);
+  assert.equal(s.run(start('r', 'resume')), '');
+  assert.equal(s.run(ask('r')), PLAIN_RULE);
+  assert.equal(s.run(ask('r')), '');
+  assert.equal(s.run(start('r', 'resume')), PLAIN_RULE, 'the session holds it: given as at every start');
+});
+
+test('standalone: a start inside an agent of the session gives nothing, and the session is still told', (t) => {
+  const s = sandbox(t);
+  s.run(start('m'), OFF);
+  assert.equal(s.run({ ...start('m', 'compact'), agent_id: 'x1', agent_type: 'general-purpose' }), '');
+  assert.equal(s.run(ask('m')), PLAIN_RULE);
+  assert.equal(s.run({ ...start('n'), agent_type: 'reviewer' }), PLAIN_RULE, 'a session run as an agent has a type and no id');
+});
+
 test('standalone: no agent file, or the plugin enabled, gives nothing; a disabled or absent plugin does not', (t) => {
   assert.equal(sandbox(t, { agent: false }).run(start('a')), '');
   assert.equal(sandbox(t, { plugin: true }).run(start('a')), '');
@@ -196,7 +251,21 @@ test('standalone: bad input, no session id and a home that cannot be written giv
   assert.equal(s.run({ hook_event_name: 'SessionStart' }), '');
   assert.ok(!fs.existsSync(s.state));
   fs.writeFileSync(path.join(s.root, '.cheaper'), 'a file where the folder should be');
-  assert.equal(s.run(start('a')), '');
+  const on = { CHEAPER_SCRIPT_RUNNER: 'on' }; // the features file cannot be read there, which alone reads as off
+  assert.equal(S.isOn({ ...on, CHEAPER_FEATURES_FILE: path.join(s.root, '.cheaper', 'features.json') }), true);
+  assert.equal(s.run(start('a'), on), '');
+});
+
+test('standalone: with a record that cannot be written the instruction is not given and the withdrawal is (FR-008a)', (t) => {
+  const s = sandbox(t);
+  assert.equal(s.run(start('w')), PLAIN_RULE);
+  const before = fs.readFileSync(s.state, 'utf8');
+  assert.equal(s.unwritable(start('n')), '');
+  assert.equal(s.unwritable(ask('n')), '');
+  assert.equal(s.unwritable(ask('w'), OFF), S.OFF_LINE);
+  assert.equal(fs.readFileSync(s.state, 'utf8'), before, 'nothing was recorded');
+  assert.equal(s.run(ask('w'), OFF), S.OFF_LINE, 'so it is given again');
+  assert.equal(s.run(start('n')), PLAIN_RULE, 'non-vacuity: the same start with a record');
 });
 
 test('standalone: a damaged state counts as empty; newest 50 sessions, mode 0600, no session id stored', (t) => {
