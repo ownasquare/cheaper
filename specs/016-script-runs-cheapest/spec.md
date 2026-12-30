@@ -13,7 +13,7 @@
 - **Why.** The owner's words: "if a script is being called or a readback on a script is being done by AI, that is using the cheapest possible model", not the chat's active model; "a new feature in cheaper and turned on by default"; "a toggle option, just like all the other feature toggles"; "in Claude, we already have a rule in place that allows for us to use Haiku 4.5, to be able to run the script and get readback". Test scripts and pass or fail readback are included. Script output read in the session is written to its cache at the session model's price and read again on every later turn; a helper pays that once at the cheapest price.
 
 **In scope**: the agent, the instruction, the switch, both install paths (plugin and plain `cheaper install`), docs, release steps.
-**Out of scope**: changing the model of a request in the gateway; Codex, Cursor, Grok, Gemini and API-only users (see "Support per harness"); a saving figure; plan gating (`tier=None`); any hook at a tool call.
+**Out of scope**: changing the model of a request in the gateway; Codex, Cursor, Grok, Gemini and API-only users (see "Support per harness"); a saving figure; plan gating (`tier=None`); any hook at a tool call; scripts that a helper agent of the session runs as part of its own task (an agent starts with a fresh context, and the start text is given to sessions).
 **Must not be touched**: `app.py`, `router.py`, `model_switch.py`; the rest of `context/router-policy.md`; the user's own agents and rules.
 
 ## Current state (read on `origin/dev`, 2026-12-29)
@@ -87,7 +87,7 @@
 
 ### Switch
 
-- **FR-006** The registry MUST hold `script_runner` (label "Script runs on the cheapest model", variable `CHEAPER_SCRIPT_RUNNER`, states off and on, default `on`, `tier=None`, live and wired, in `CLIENT_SIDE`). Its text MUST say Claude Code only, that no saving is measured, and that the instruction can be ignored by the model.
+- **FR-006** The registry MUST hold `script_runner` (label "Script runs on the cheapest model", variable `CHEAPER_SCRIPT_RUNNER`, states off and on, default `on`, `tier=None`, live and wired, in `CLIENT_SIDE`). Its text MUST say Claude Code only, that it covers the main session and not work already given to another agent, that no saving is measured, and that the instruction can be ignored by the model.
 - **FR-007** The hook and the registry MUST show the same state (`on` or `off`) for every case, by the rule that `rule_compact` follows today: the kill switch `CHEAPER_LAYERS_DISABLE` means off; then a stored `on` or `off`; then the variable, where a blank one is no choice; then the Quality profile, which holds it off (only when its `members` is a plain object, as the registry reads it); then on. No file means the default. A damaged file (unreadable, another version, `overrides` missing or not a plain object, a stored word that is neither on nor off) means off unless the variable says otherwise.
 - **FR-008** While on, the instruction MUST be given once at each session start (startup, resume, clear, compact, fork), and once at the next prompt when the switch was turned on in a running session or the hook saw no start. Once off, a session that was given the instruction and not yet the withdrawal MUST get one withdrawal line of at most 160 characters at its next prompt, once, also when it was resumed or compacted in between. `startup` and `clear` forget an earlier hand-out, since their context is empty.
 - **FR-008a** The instruction MUST be given only after the record of it was written. Without a session id or a writable state folder it is not given. The withdrawal is given even when its record cannot be written.
@@ -179,6 +179,9 @@ Every task in [tasks.md](tasks.md) is ticked or listed as blocked with its owner
 - Behaviour on Bedrock, Google Cloud and Foundry. `haiku` is Haiku 4.5 there, which Claude Code's documentation does not list among the models with effort levels; what `effort: low` then does is not stated.
 - `omitClaudeMd` on Claude Code older than 2.1.271 (the documented first version; an unknown field is documented as ignored, so the helper would start large there).
 - Whether Bash and Read are in the smaller tool set that the documentation gives background agents, and how a permission question of the helper looks in practice (T008).
+- That a resumed session keeps its session id. The withdrawal after a resume rests on it; T008 tests it.
+- Start text inside an agent: the documentation has a separate start event for agents and does not say whether session-start hooks run there. The reviewer of 2026-12-30, itself such an agent, was given the plugin's start text after its context was compacted. The helper cannot act on the line then, since it has no tool to start an agent, but such an event could mark the session as told.
+- A plugin switched on or off for one project only: the standalone hook reads the user settings, so such a project can get two lines or none. Known limit.
 - A session whose requests go through the Cheaper gateway: T008 also makes one such run, or lists it as not run.
 - Whether another tool that reads Claude Code's settings file (Grok does) runs the plain-install hook and shows the instruction there.
 - That the desktop app starts; and the cause of the red Linux CI runs on `dev`.

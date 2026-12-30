@@ -49,7 +49,7 @@ Node 16 or later (`cli/package.json`), no dependencies (`cli/`); Python for the 
    - `isCheaperHookEntry` recognises the policy command and both new ones by exact string, so `dewireStandaloneHook` takes the **entries** out for `installPlugin` and `uninstall`. The **files** need new code: both must also remove the copied file, the state file and a left temporary file. `uninstallHook` answers "(not present)" when it finds neither an entry nor the policy file; the new files must count there too.
    - `AGENT_FILES` gains the agent. The texts "three tiered subagents" in `install.js` (component label, marketplace description, comment) are corrected.
    - The hook gives `RULE` only if the agent file is in the `agents` folder of `CLAUDE_CONFIG_DIR` or `~/.claude`.
-   - The hook stays silent when that folder's `settings.json` has `enabledPlugins["adaptive-model-router@cheaper-local"] === true`. This is checked at run time because a plain install after the plugin puts the standalone copy back, and because a plugin the user disabled must not silence it. A test ties the id to `P.PLUGIN_ID`.
+   - The hook stays silent when that folder's `settings.json` has `enabledPlugins["adaptive-model-router@cheaper-local"] === true`. This is checked at run time because a plain install after the plugin puts the standalone copy back, and because a plugin the user disabled must not silence it. A test ties the id to `P.PLUGIN_ID`. Project settings are not read (known limit).
    - `freshness.js` `hookItem` reports `stale`, with `cheaper install hook`, when one of the two commands or the file is missing or the file differs. `agentsItem` reads the source folder and needs no change; it calls an install with three of four agents `broken`, which is why T004 lands together with T001.
    - `node` by name, as `rule_compact.js` and the plugin's `hooks.json` do. Without it on the path, Claude Code reports a failed hook and goes on (its documentation); the policy command is separate and still works.
    - Cost: one short node process per prompt on plain installs, as the plugin already has. The withdrawal at once (constitution V) needs it.
@@ -91,7 +91,7 @@ Shared files with other threads: `features.py`, `thrift.js`, `plugin.json`, `con
 
 ## Order
 
-T001, T002 and T003 in order by one owner. T004 beside them once T001 is written. T001 to T004 reach `dev` in **one push**: with the new agent in the source and not in `AGENT_FILES`, every plain install from `dev` would show a broken agents row. T005 is pushed after them. Then T006, T007; T008 live proof, T009 install on this Mac, T010 desktop; T011 npm only after the owner's go-ahead and login. Land source, tests and docs first, then test; a red result is fixed in a new commit.
+T001, T002 and T003 in order by one owner. T004 beside them once T001 is written. T005 beside T004. T001 to T005 reach `dev` in **one push**: with the new agent in the source and not in `AGENT_FILES`, every plain install from `dev` would show a broken agents row, and with the hook but no registry row the instruction would be on with no switch to see. Then T006, T007; T008 live proof, T009 install on this Mac, T010 desktop; T011 npm only after the owner's go-ahead and login. Land source, tests and docs first, then test; a red result is fixed in a new commit.
 
 ## Rollback
 

@@ -17,7 +17,7 @@ Severity: S1 = would ship broken or unsafe; S2 = would mislead the builder or le
 - [x] A3 `plan.md`: files, contracts, rollback
   - Fixed: "no new code path" for removal was true for the settings entries only, not for files (S2); `~/.claude/agents` ignored `CLAUDE_CONFIG_DIR` (S3); `startPolicy()` would have given the text twice when no start was seen (S1); constitution rows IV and V were incomplete (S3).
 - [x] A4 `tasks.md`: files, tests, done conditions, one writer per file, landing order
-  - Every named file and folder that is not marked new exists (listed from git). No two parallel tasks write one file. Fixed: T002 missed two tests that pin the start text (S2, B5); T004 landed after T001 to T003, which leaves `dev` with an install that calls itself broken (S2, B2); the checks named under D4.
+  - Every named file and folder that is not marked new exists (listed from git). No two parallel tasks write one file. Fixed: T002 missed two tests that pin the start text (S2, B5); T004 and T005 landed after T001 to T003, which left `dev` with an install that calls itself broken and an instruction with no visible switch; all five now land in one push (S2, B2); the checks named under D4.
 - [x] A5 `analyze.md` and `checklists/requirements.md`: statements still true
   - Counts and landing order brought up to date; the statement that no independent review ran is replaced. The plan score is still 0.98, with the same single finding.
 
@@ -43,7 +43,7 @@ Severity: S1 = would ship broken or unsafe; S2 = would mislead the builder or le
 - [x] C2 On and off semantics, defaults, plan or profile gating
   - See B3. The withdrawal said "by the user", which is untrue for the kill switch or a profile; it now says "Now off" (S3). Quality still holds the switch off, as for its siblings; no plan gate.
 - [x] C3 Once-only injection, including resume, compact and subagents
-  - **S2.** Told, closed, switched off, resumed: the old text stays in the history and no withdrawal came. The table in plan section 1 keeps the record on resume, compact and fork, so the next prompt withdraws. Known limit: a fork made after the switch went off has a new id. The documentation gives start events for sessions only; subagents have an event of their own.
+  - **S2.** Told, closed, switched off, resumed: the old text stays in the history and no withdrawal came. The table in plan section 1 keeps the record on resume, compact and fork, so the next prompt withdraws. Known limit: a fork made after the switch went off has a new id. The documentation gives start events for sessions only; subagents have an event of their own, so scripts run inside a delegated agent are not covered; the spec promised more than that and now says so (S2). One observation against it is under "Not verified".
 - [x] C4 Plugin and plain install both present
   - **S1.** Both would have spoken in a plain install after the plugin. The standalone hook now checks at run time whether the plugin is enabled, which also covers a disabled plugin. The existing double policy in that order is older than this feature and stays as it is.
 - [x] C5 Fail-open
@@ -58,14 +58,21 @@ Severity: S1 = would ship broken or unsafe; S2 = would mislead the builder or le
 - [x] D2 Spec 007 FR-019
   - The exception is named, limited to one text and one pattern, and FR-018 is not touched. T001 now also corrects the sentences in `text-for-the-model.md` that the feature makes untrue (S2).
 - [x] D3 Newer work on `origin/dev` that touches the same files
-  - Merged `origin/dev` twice (five commits of specs 013 and 015). One touches a file of this feature: `cli/test/rule_diet_hook.test.js`; the pinned line is unchanged. It is in the plan's list of shared files.
+  - Merged `origin/dev` three times (seven commits of specs 013 and 015, the last two documents only). One touches a file of this feature: `cli/test/rule_diet_hook.test.js`; the pinned line is unchanged. It is in the plan's list of shared files.
 - [x] D4 Tests that could not fail
   - `stores.test.js` installs with the plugin, which drops the standalone parts, so it would have passed over unlisted files: T004 has its own check with a planted file (S2). The parity test needs a least number of cases with both answers. Planted faults added for the resume, the kill switch and the plugin check.
 - [x] D5 Release path: version, changelog, docs, what "installed and released" needs
-  - Package name `cheaper`, version 0.4.2, publish workflow with `NPM_TOKEN` and the CI gate, desktop scripts and Electron `^45.8.2` are as stated. T009 now says that an install also rewrites the savings blocks of other tools. The order T005 last, then T008 before T009, holds.
+  - Package name `cheaper`, version 0.4.2, publish workflow with `NPM_TOKEN` and the CI gate, desktop scripts and Electron `^45.8.2` are as stated. T009 now says that an install also rewrites the savings blocks of other tools. T008 before T009 holds.
 
 ## Closing
 
 - [x] E1 `spec.md` "Reviews" records this pass
   - Done.
-- [ ] E2 Committed, pushed, and read back on `origin/dev`
+- [x] E2 Committed, pushed, and read back on `origin/dev`
+  - The fixes are in `d1e1dd53`, merged and pushed as `5a975740`. The commit that ticks this line is read back after its push and named in the reviewer's report.
+
+## What this pass did not do
+
+- It ran no test and no live session. It ran three read-only comparisons: the texts against the scan patterns, the registry against the hook reader, and the file names in the documents against git.
+- Of Claude Code's documentation, the page on hooks was read to about two thirds and the page on models to about two thirds; the page on subagents was read whole.
+- The npm login, the CI colours and the desktop app's start (research, section 6) were not looked at again.
