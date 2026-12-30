@@ -227,8 +227,8 @@ back, or to say "restored" when it was not, on a CLI that is not older than the 
 - `rule_compact.js`, `rule_guard.js` and `thrift.js` were read only for what the diet depends on, not reviewed.
 - That Claude Code leaves a copy out when its absolute path is in a project's `claudeMdExcludes` rests on spec 014's
   research (Q8) and on 013's hand proof for rule paths; no session was started here. SC-006 of both specs stays open.
-- Windows, the gateway and the browser tests. Nothing was installed and no switch was touched. ESLint did not start
-  in this worktree (its configuration was not found), so the changed files were only parsed with `node --check`.
+- Windows, the gateway and the browser tests. Nothing was installed and no switch was touched. The repository tracks
+  no ESLint configuration, so the changed files were only parsed with `node --check`.
 
 **A Warrior Army Core pass?** Yes, a narrow one, after the queued runs have results. Not for the two diets as a whole:
 step 4 at max effort and this pass agree, and the remaining findings are P3. For FR-016 as it now stands: it is a
