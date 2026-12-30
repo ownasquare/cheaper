@@ -44,7 +44,11 @@ behaviour in a real but narrower case; P3 a test or doc gap; P4 wording.
   - CI on `dev` has been red since `0fc5f643` (F7): one test of spec 014. The 25 tests of 016 read by name at `c6f778ba`
     all passed there.
 - [x] A5 `reviews/mutations.js`: every anchor still matches the source exactly once
-  - `--check` at `c6f778ba`: 23 faults, 0 anchors missing. The run itself is queued by the coordinating thread.
+  - `--check` at `c6f778ba`: 23 faults, 0 anchors missing; the same after merging `653d3941`, and after this pass's own
+    change to `script_rule.test.js`.
+  - The run was made by the coordinating thread at `960dc9d4`, on a Mac: without a fault 40 tests and 0 red, then 23
+    faults, 0 not killed. Its message arrived while section D was being closed. This pass recorded the result and did
+    not read the run's output.
 
 ## B. Requirements: promise, source, test, result
 
@@ -129,14 +133,14 @@ One rule for all: a box in `tasks.md` is ticked only where the doc or CI shows e
 faults included. The result is a table at the end of `tasks.md`.
 
 - [x] T001 shared file, agent, exception
-  - Files landed, tests pass in CI, the doc has what, why, limits and rollback. Its three planted faults are in
-    `mutations.js` and have no recorded run: **left open for that line.**
+  - Files landed, tests pass in CI, the doc has what, why, limits and rollback. Its three planted faults were first
+    without a recorded run; with the run of A5 they are killed. **Ticked.**
 - [x] T002 plugin hook
-  - The same: tests pass in CI, two planted faults without a recorded run. **Left open for that line.**
+  - The same: tests pass in CI, its two planted faults killed in the run of A5. **Ticked.**
 - [x] T003 plugin version and texts
   - Its two tests pass in CI on the merged tree; it has no planted fault. **Ticked.**
 - [x] T004 plain install, uninstall, freshness, state listing
-  - Tests pass in CI; two planted faults without a recorded run. **Left open for that line.**
+  - Tests pass in CI; its two planted faults killed in the run of A5. **Ticked.**
 - [x] T005 registry row and release gate
   - Tests pass in CI. Its three faults belong to pytest, are not in `mutations.js`, and were checked by a probe in memory
     during the max pass only. **Left open for that line.**
@@ -190,10 +194,33 @@ faults included. The result is a table at the end of `tasks.md`.
 
 ## Z. Close
 
-- [ ] Z1 every finding fixed with source, test and doc in one commit, or listed with severity, place, failure and owner
-- [ ] Z2 `tasks.md` boxes ticked where the evidence is, the open ones named with the reason
-- [ ] Z3 `spec.md` Reviews table records this pass
-- [ ] Z4 is the Warrior Army Core pass worth running for this spec: yes or no, with the reason
+- [x] Z1 every finding fixed with source, test and doc in one commit, or listed with severity, place, failure and owner
+  - F2 to F6 are fixed in the documents. F1 and F7 are listed with their owners. No finding of this pass needed a
+    source change.
+  - One source change, for M12 of the max pass, in plugin 0.5.39: `SKILL.md` says "Three ready-made routing agents",
+    with a test in `cli/test/script_rule.test.js` and a line in the feature doc, in one commit. The test's assertions
+    were tried outside the test runner: red on the old sentence, green on the new one. The plugin's digest was computed
+    with the function of `inject_tagline.test.js`, which first gave the recorded digest of 0.5.38 for the unchanged
+    tree. The test itself first runs in CI.
+  - Still open from the max pass: M11 (`install.js`; owner: the coordinating thread; its fix changes what `uninstall`
+    removes through a helper that `uninstall.js` imports, and its tests could not be run here) and M16 (`thrift.js`,
+    spec 012; owner: the thread that holds `thrift.js`).
+- [x] Z2 `tasks.md` boxes ticked where the evidence is, the open ones named with the reason
+  - Ticked: T001, T002, T003, T004, T006, T007. Open: T005 (its three pytest faults have no recorded run), T008, T009
+    (F1), T010, T011. The table at the end of `tasks.md` says why.
+- [x] Z3 `spec.md` Reviews table records this pass
+- [x] Z4 is the Warrior Army Core pass worth running for this spec: yes or no, with the reason
+  - **No.** It is for a short shared contract and for specs that touch money, sign-in, uploads or shared serving code.
+    Checked against the commits, not taken from the brief: this feature has no billing, sign-in or upload; no commit
+    since its first touches `app.py`, `router.py` or `model_switch.py`; in the gateway it adds one registry row, one id in
+    two existing lists of ids, the same id beside `rule_compact` in two lines of the listing (`_state_of`, `describe`),
+    and three rows in `stores.json`. Nothing on the path of a request.
+  - Warrior reads the spec and not the code. The spec has had three independent readings, and what is unproven is not in
+    it: whether a model chooses to hand off (SC-001, SC-003), the helper with its present body, and an installed copy
+    that holds none of the review fixes (F1). A spec-only pass cannot judge any of the three; the same budget spent on
+    T008 and T009 can.
+  - What would change the answer: if the owner counts the plain install's two commands in the user's Claude Code
+    settings file as shared serving code. FR-010 and FR-012 are that contract, and they are short.
 - [ ] Z5 everything on `origin/dev`, read back; this pass's worktree and branch removed
 
 ## Findings

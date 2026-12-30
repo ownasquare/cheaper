@@ -153,7 +153,7 @@ the mechanical note above). So the lever is: keep the orchestration you do in th
 loop minimal, and push work down to these agents **when it clears the break-even bar
 above** — not reflexively.
 
-- **Three ready-made agents ship in `agents/`, each pinned to a tier** via the
+- **Three ready-made routing agents ship in `agents/`, each pinned to a tier** via the
   agent's own `model` frontmatter — which the Agent tool *does* honor — so you can
   dispatch by name instead of setting a model inline every time:
   - `router-triage` (haiku) — classify something you cannot classify yourself
