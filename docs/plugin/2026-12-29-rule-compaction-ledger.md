@@ -54,3 +54,8 @@ A repetition entry carries `at` (copy lines) and may carry `file`; `wordForWord`
 build on this. Written but not exercised by a test: `verbatim_changed`, `cannot_check`, `url_lost`, `number_lost`,
 `bad_reason`, `source_digest`, `comparison_lost`, `comparison_added`, the `date_`, `code_` (other than with a lost
 command), `url_` and `path_invented` codes, and the `@` import half of `linked_loads`.
+
+## Globs (2026-12-30)
+
+The path reader takes `test.js` out of `*.test.js`. A path is now also held when the same reading of the source (for
+invented) or of the copy range (for lost) yields it, so a line that stands unchanged raises no path finding.

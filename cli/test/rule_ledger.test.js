@@ -255,3 +255,15 @@ test('a reader that is not searched is named, not dropped', () => {
   assert.deepStrictEqual(r.skipped.map((s) => s.why).sort(), ['binary', 'script not found']);
   fs.rmSync(w.home, { recursive: true, force: true });
 });
+
+test('a path cut from a glob is neither lost nor invented; an invented glob still is', () => {
+  const codes = (source, copy, entry) => L.check({
+    source, copy, ledger: { source: { sha: L.sha(source) }, copy: { sha: L.sha(copy) }, entries: entry, wordForWord: [] },
+  }).findings.map((f) => f.code);
+  const fence = '```sh\nwater --check beds/*.test.js\n```\n';
+  assert.deepStrictEqual(codes(fence, `Full: /invented/shed.md\n${fence}`, [{ from: 1, to: 3, how: 'verbatim', at: [2, 4] }]), []);
+  const prose = 'Check every beds/*.test.js file before watering.';
+  const one = [{ from: 1, to: 1, how: 'compacted', at: [2, 2] }];
+  assert.deepStrictEqual(codes(`${prose}\n`, `Full: /invented/shed.md\n${prose}\n`, one), []);
+  assert.deepStrictEqual(codes('Check the beds.\n', 'Full: /invented/shed.md\nCheck the beds/*.test.js.\n', one), ['path_invented']);
+});

@@ -233,7 +233,8 @@ function check(opts) {
       const here = { line: n, ...at };
       for (const v of lit.code) if (!rangeLit.code.includes(v)) add('command_lost', here);
       for (const v of lit.url) if (!holds(range, v)) add('url_lost', here);
-      for (const v of lit.path) if (!holds(range, v)) add('path_lost', here);
+      // Or the same reading of the range finds it: `*.test.js` yields `test.js`, which `holds` rejects after a dot.
+      for (const v of lit.path) if (!holds(range, v) && !rangeLit.path.includes(v)) add('path_lost', here);
       for (const v of lit.flag) if (!holds(range, v)) add('flag_lost', here);
       for (const v of lit.date) if (!range.includes(v)) add('date_lost', here);
       for (const v of lit.word) if (!rangeLit.word.includes(v)) add('number_word_lost', here);
@@ -267,7 +268,7 @@ function check(opts) {
     for (const v of lit.date) if (!srcLit.date.includes(v)) add('date_invented', at);
     for (const v of lit.code) if (!srcCode.has(v)) add('code_invented', at);
     for (const v of lit.url) if (!holds(source, v)) add('url_invented', at);
-    for (const v of lit.path) if (!holds(source, v)) add('path_invented', at);
+    for (const v of lit.path) if (!holds(source, v) && !srcLit.path.includes(v)) add('path_invented', at);
   });
 
   // Word for word (FR-009): what the search recorded, and every NAME=v1 marker.
