@@ -276,3 +276,91 @@ test('restore with nothing on record creates no file', () => {
   assert.deepEqual(R.restore(p.o).results, []);
   assert.ok(!fs.existsSync(path.join(r.home, '.cheaper')));
 });
+
+// 014 T014 (FR-016): while rule compaction has a copy of a rule, its exclusion carries the copy's path too.
+
+const place = (r, n) => path.join(r.rules, 'cheaper-compact', 'rules', n + '.md');
+const manifest = (r) => path.join(r.claudeDir, 'cheaper-rules', 'manifest.json');
+const installed = (r, ...names) => put(manifest(r), JSON.stringify({ sources: Object.fromEntries(names.map((n) => ['rules/' + n, { path: r.rule(n) }])) }));
+const appliedTo = (r, p) => Object.values(R.loadRecord(R.resolvePaths(p.o)).projects)[0].applied;
+const sorted = (file) => excluded(file).slice().sort();
+const bothOf = (r) => [place(r, 'billing-steps'), r.rule('billing-steps'), r.rule('tone-notes')].sort();
+
+// How many times `fn` replaces the settings file.
+function writes(file, fn) {
+  const rename = fs.renameSync;
+  let n = 0;
+  fs.renameSync = (from, to) => { if (to === file) n += 1; return rename(from, to); };
+  try { fn(); } finally { fs.renameSync = rename; }
+  return n;
+}
+
+test('T014: a rule with a copy is excluded at both paths in one write, under one name', () => {
+  const r = rig();
+  const p = r.project('shop');
+  installed(r, 'billing-steps');
+  assert.equal(writes(p.file, () => R.sync(p.o)), 1);
+  assert.deepEqual(sorted(p.file), bothOf(r));
+  const a = appliedTo(r, p);
+  assert.deepEqual(a.names, ['billing-steps', 'tone-notes']);            // the line to the model lists these
+  assert.deepEqual(a.paths, [r.rule('billing-steps'), r.rule('tone-notes')]);
+  assert.deepEqual(a.copies, { 'billing-steps': place(r, 'billing-steps') });
+  assert.equal(writes(p.file, () => R.sync(p.o)), 0);
+});
+
+test('T014: an exclusion made before the install gets the copy in one write, also when history no longer judges it', () => {
+  const r = rig();
+  const p = r.project('shop');
+  R.sync(p.o);
+  assert.equal(appliedTo(r, p).copies, undefined);                       // the record as it was before T014
+  fs.rmSync(path.join(r.claudeDir, 'projects'), { recursive: true });
+  installed(r, 'billing-steps');
+  assert.equal(writes(p.file, () => R.sync(p.o)), 1);
+  assert.deepEqual(sorted(p.file), bothOf(r));
+  fs.rmSync(manifest(r));                                               // compaction restored
+  assert.equal(writes(p.file, () => R.sync(p.o)), 1);
+  assert.deepEqual(sorted(p.file), [r.rule('billing-steps'), r.rule('tone-notes')]);
+  assert.deepEqual(appliedTo(r, p).copies, {});
+});
+
+test('T014: restore, keep and a sign of use take both paths back', () => {
+  const undo = [
+    ['restore', (r, p) => R.restore(p.o), []],
+    ['keep', (r, p) => R.keep('billing-steps', p.o), ['tone-notes']],
+    ['used', (r, p) => { r.say(p.dir, 'now `runNightly`'); R.sync(p.o); }, ['tone-notes']],
+  ];
+  for (const [what, act, left] of undo) {
+    const r = rig();
+    const p = r.project('shop');
+    installed(r, 'billing-steps');
+    R.sync(p.o);
+    assert.deepEqual(sorted(p.file), bothOf(r), what);
+    act(r, p);
+    assert.deepEqual(excluded(p.file), left.map((n) => r.rule(n)), what);
+  }
+});
+
+test('T014: a line the user removed takes its copy with it and is not added again', () => {
+  for (const gone of ['rule', 'copy']) {
+    const r = rig();
+    const p = r.project('shop');
+    installed(r, 'billing-steps');
+    R.sync(p.o);
+    const value = gone === 'rule' ? r.rule('billing-steps') : place(r, 'billing-steps');
+    put(p.file, JSON.stringify({ claudeMdExcludes: excluded(p.file).filter((x) => x !== value) }));
+    R.sync(p.o);
+    R.sync(p.o);
+    assert.deepEqual(excluded(p.file), [r.rule('tone-notes')], gone);
+  }
+});
+
+test('T014: the user\'s own exclusion of a rule gets no copy from Cheaper', () => {
+  const r = rig();
+  const p = r.project('shop');
+  put(p.file, JSON.stringify({ claudeMdExcludes: [r.rule('billing-steps')] }));
+  installed(r, 'billing-steps');
+  R.sync(p.o);
+  assert.deepEqual(excluded(p.file), [r.rule('billing-steps'), r.rule('tone-notes')]);
+  R.restore(p.o);
+  assert.deepEqual(excluded(p.file), [r.rule('billing-steps')]);
+});
