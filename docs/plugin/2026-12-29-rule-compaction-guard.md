@@ -43,8 +43,8 @@ unreadable sources, a removal by hand, rules this project leaves out, and the so
 ## Switch
 `stateOf(id, env, default)`: kill switch `CHEAPER_LAYERS_DISABLE` (`rule_compact` only), stored choice, variable,
 Quality profile (off), default. A store that cannot be read is off unless the variable is set, as `advisorOn()` does.
-`DEFAULT` is `false` until T008. Until then a set loads only with a stored `on` or `CHEAPER_RULE_COMPACT=1`, so T004's
-install has to store the choice.
+For `rule_compact` a blank variable counts as unset; for the advisor it still reads off.
+`DEFAULT` is `true` since T008, the same as the registry row. T004's install still stores the choice.
 
 ## Not built here
 - "By hand" (spec, edge cases) also says the rest of the set is restored and `off` is stored. That edits the user's

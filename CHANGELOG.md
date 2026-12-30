@@ -16,6 +16,10 @@ is `cheaper@0.4.2`.
   counts as unused. See the review sections of the two docs in `docs/plugin/`.
 
 ### Added
+- **Rule compaction is a switch on the Features tab, on by default** (plugin 0.5.25). It uses your own tokens, edits
+  your Claude Code user settings file and makes the model read checked shorter copies of your rule files. That a model
+  behaves the same was not measured, and no saving is measured. `cheaper rules compact off` stops it. A blank
+  `CHEAPER_RULE_COMPACT` now counts as unset.
 - **Rule compaction in the background** (plugin 0.5.24; the switch is still off by default). `cheaper rules compact
   build` writes and checks shorter copies with two runs of your own `claude`, and `skip` leaves a file out. With the
   switch on, Cheaper looks for new and changed rule files after a session start or a command, within limits (one run at

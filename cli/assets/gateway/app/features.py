@@ -592,6 +592,16 @@ FEATURES: tuple = (
               ".claude/settings.local.json, and `cheaper mcp restore` takes it back. No saving measured and no saving "
               "row. Needs plugin 0.5.17 and a CLI with mcp.",
         docs="docs/plugin/2026-12-29-mcp-diet.md"),
+    Feature(
+        id="rule_compact", label="Rule compaction", group="Observation",
+        summary="Claude Code only: uses your own tokens to write checked shorter copies of your CLAUDE.md and rule "
+                "files, edits your Claude Code user settings file, and the model then reads the copies. Your files "
+                "are not changed. Stop it: cheaper rules compact off.",
+        states=SWITCH, env="CHEAPER_RULE_COMPACT", live=True, wired=True, default="on",
+        proof="Every line is judged by a second model run and lost text is put back. That a model behaves the same "
+              "with the shorter copies was not measured, and no saving on real traffic is measured. No saving row "
+              "is written. Needs the plugin and the CLI.",
+        docs="docs/plugin/2026-12-29-rule-compaction.md"),
 )
 
 import layer_catalog as _catalog      # imports nothing from the gateway: no cycle
@@ -619,7 +629,7 @@ BY_ID = {f.id: f for f in FEATURES}
 # Features that act in a harness plugin, not on a gateway request: a switch here, but no layer to run, attribute or
 # prove lossless in the gateway.
 CLIENT_SIDE = frozenset({"idle_thread_advisor", "recon_notice", "full_read_notice", "parallel_sessions_notice",
-                         "plan_gate", "block_handover", "rule_diet", "mcp_diet"})
+                         "plan_gate", "block_handover", "rule_diet", "mcp_diet", "rule_compact"})
 
 # SAVINGS PROFILES (Speed / Balanced / Quality). The rule, the copy and the payload builder are pure and live in
 # profiles.py; the facts they read are the generated layer_class.py. This module owns what touches the world: the
@@ -1001,6 +1011,10 @@ def _state_of(f: Feature, env: Mapping[str, str]) -> str:
         if _truthy(env.get(KILL_ENV)):
             return "off"
         return "shadow" if str(env.get(f.env, "")).strip().lower() in ("shadow", "on") else "off"
+    if f.id == "rule_compact":   # as rule_guard.js: the kill switch applies and a blank variable is no choice
+        layers = getattr(env, "maps", (env,))
+        value = next((v for v in (str(m.get(f.env, "")).strip() for m in layers) if v), f.default)
+        return "off" if _truthy(env.get(KILL_ENV)) or not _truthy(value) else "on"
     if f.id in CLIENT_SIDE and "shadow" in f.states:
         # No gateway layer: the plugin and the CLI read the switch themselves, by this same rule.
         value = str(env.get(f.env, "")).strip().lower()
@@ -1026,7 +1040,7 @@ def describe(environ: Optional[Mapping[str, str]] = None) -> dict:
         state = _state_of(f, env)
         if f.id in ov and f.live:
             source = by = "override"
-        elif f.env in base:
+        elif f.env in base and (f.id != "rule_compact" or str(base[f.env]).strip()):
             source = by = "env"
         elif f.id in members:
             source, by = "profile", None

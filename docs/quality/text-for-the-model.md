@@ -54,7 +54,7 @@ servers' tools until one is kept. A default install does not send it.
 
 ## Sent only with a loaded copy: rule compaction (spec 014)
 
-Two texts reach the model, only once a set is installed (the switch's shipped default is `off` until spec 014 T008).
+Two texts reach the model, only once a set is installed (the switch's shipped default is `on` since spec 014 T008).
 
 - The first line of each copy, loaded in place of the original:
   `Full wording, history and examples: <file>. Relative paths here start from <folder>.`, so the model can read the whole

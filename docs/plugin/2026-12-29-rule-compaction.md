@@ -79,8 +79,7 @@ the places, `cheaper-rules/` and the backups.
 **Not built here, and why**
 - Nothing calls `settle()` or removes the day's line by itself before T013's look.
 - Uninstall and purge (T006). The store rows are `keep` so nothing removes places before a restore.
-- Until T008 adds the registry row, a gateway write of `features.json` drops the stored `rule_compact` value. The guard
-  then puts the originals' text in the places: more text, nothing lost.
+- Since T008 the registry row exists, so a gateway write of `features.json` keeps the stored `rule_compact` value.
 
 A real `claude` has since run the self-check and sessions (see "Live proof"). **Not verified:** that the self-check
 sends nothing outside 127.0.0.1; Linux.
@@ -133,3 +132,20 @@ The notices (first, and two run notices) were read and are kept outside git in
   first install, or delete the note.
 - `claude plugin marketplace add` and `plugin install` printed success and did not exit; the CLI installer has no
   time limit for them (not part of 014).
+
+## The switch (T008; FR-001)
+
+Source: the `rule_compact` row and its `_state_of` lines in `cli/assets/gateway/app/features.py`, `DEFAULT` in
+`cli/assets/plugin/hooks/rule_guard.js`, the release exception in `docs/release/feature-exceptions.json`. Test:
+`cli/assets/gateway/tests/test_rule_compact_feature.py`.
+
+- On by default, two states, in `CLIENT_SIDE`, in no savings profile. Order: kill switch `CHEAPER_LAYERS_DISABLE`,
+  stored choice, `CHEAPER_RULE_COMPACT`, Quality profile (off), on. A store that cannot be read is off.
+- A blank `CHEAPER_RULE_COMPACT` counts as unset (spec FR-001); before T008 the guard read it as off. Other switches
+  are unchanged.
+- Why on: the owner asked for it (spec, first and third quote). The release gate skips its proof check for
+  `CLIENT_SIDE` rows, so the exception entry says what is not shown.
+- **Order changed on 2026-12-29:** T008 was to follow T009 and T011. It lands on `dev` without T011's result because
+  the Claude login reached its weekly limit (resets 2027-01-03). **Unverified:** SC-005, SC-006, SC-007. No equal model
+  behaviour and no saving is claimed. Nothing is released or installed.
+- Affects: the Features tab and profile payload (one more switch, on), `thrift.js`, `rule_watch.js`, the guard.

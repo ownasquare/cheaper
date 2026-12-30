@@ -81,7 +81,7 @@ The look is started at most once an hour (`lookAt` in `watch.json`). When a diet
 (and `--noticed`) to it, so one session start starts one process. A stored `off` with a loaded set starts the look, which
 restores. Nothing is started at a prompt or in a child of our own model calls. Not said in notices yet: files of other
 harnesses (FR-020). The switch table of T007 covers the hook, the guard and the CLI; the Features listing
-(`describe()`) has no `rule_compact` row until T008. Test: `cli/test/rule_compact_hook.test.js`.
+(`describe()`) got its `rule_compact` row in T008 (`test_rule_compact_feature.py`). Test: `cli/test/rule_compact_hook.test.js`.
 
 ### Proof and open points (T007, 2026-12-29, heavy-run on fmp-2022-1)
 
@@ -91,7 +91,7 @@ harnesses (FR-020). The switch table of T007 covers the hook, the guard and the 
   `20261229T160440-77460`). Not shown red against the code before T007; the memory-total case pins behaviour that
   already existed.
 - eslint is not installed in this checkout, so it was not run.
-- Open for T008: today an empty `CHEAPER_RULE_COMPACT` reads as off in the guard; T008's test line wants on.
+- Open for T008: an empty `CHEAPER_RULE_COMPACT` read as off in the guard; since T008 it counts as unset.
 - Open: the hook counts files the CLI refuses (an `@` import, over 256 KB, a link, not the user's). Such a user gets the
   notice, nothing is built, and a look starts hourly.
 

@@ -98,9 +98,12 @@ test('under the floor, in a child, switched off: no notice, no process', (t) => 
   one.rule('tone-notes');
   assert.strictEqual(told(one.start()), '');
   delete process.env.CHEAPER_RULE_COMPACT_CHILD;
-  T.COMPACT.defaultOn = undefined; // the shipped default is off until T008
+  T.COMPACT.defaultOn = undefined; // the shipped default is on
+  process.env.CHEAPER_RULE_COMPACT = '0';
   assert.strictEqual(told(one.start()), '');
   assert.deepStrictEqual(one.started, []);
+  process.env.CHEAPER_RULE_COMPACT = ''; // blank is no choice
+  assert.match(told(one.start()), /Rule compaction/);
 });
 
 test('one look an hour', (t) => {

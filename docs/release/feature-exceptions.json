@@ -4,5 +4,11 @@
     "reason": "Advice in the Claude Code plugin; no saving is measured.",
     "owner_words": "Make sure to add the toggle for the feature and set it on by default",
     "date": "2026-12-29"
+  },
+  {
+    "id": "rule_compact",
+    "reason": "Shortens the instruction files Claude Code loads, by itself, with the user's own tokens, and edits the user's Claude Code settings file. Every line is judged by a second run and lost text is put back; that a model behaves the same (spec 007 proof D) and a saving on real traffic are not shown.",
+    "owner_words": "We will add another feature that will get its own feature toggle (on by default) that focuses on rule compaction of any harness such as Claude with any rules including Claude.md or Agents.md since they always load on new chats. / this feature should do this anytime cheaper is installed and the feature is active, monitoring changes to CLAUDE.md, AGENTS.md or any other harness markdown and Rule files to detect new rules, changes to existing rules so that it can persist beyond an initial compaction when it's needed",
+    "date": "2026-12-29"
   }
 ]

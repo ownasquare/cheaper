@@ -8,7 +8,7 @@ const os = require('node:os');
 const path = require('node:path');
 const crypto = require('node:crypto');
 
-const DEFAULT = false; // T008 turns this and the registry row on in one commit
+const DEFAULT = true; // the same default as the `rule_compact` row in features.py
 const VARIABLES = { rule_compact: 'CHEAPER_RULE_COMPACT', idle_thread_advisor: 'CHEAPER_IDLE_ADVISOR' };
 const TRUE = /^(1|true|yes|on)$/i;
 const LINE_MAX = 600;
@@ -16,7 +16,8 @@ const LINE_MAX = 600;
 /** Kill switch (not for the advisor), stored choice, variable, Quality profile, default. */
 function stateOf(id, env, def) {
   if (id === 'rule_compact' && TRUE.test(String(env.CHEAPER_LAYERS_DISABLE || '').trim())) return false;
-  const value = env[VARIABLES[id]];
+  // A blank CHEAPER_RULE_COMPACT is no choice; other switches keep reading a blank variable as off.
+  const value = id === 'rule_compact' && !String(env[VARIABLES[id]] || '').trim() ? undefined : env[VARIABLES[id]];
   const fromEnv = value === undefined ? null : TRUE.test(value.trim());
   const file = env.CHEAPER_FEATURES_FILE || path.join(os.homedir(), '.cheaper', 'features.json');
   try {

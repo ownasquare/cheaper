@@ -67,7 +67,7 @@ def _exceptions() -> list:
 def test_the_release_passes_the_gate_with_only_the_owners_exceptions(tmp_path):
     rows = _new_user_rows(tmp_path)
     assert sum(r["wired"] for r in rows) and sum(not r["wired"] for r in rows), "both groups must be inspected"
-    assert [e["id"] for e in _exceptions()] == ["idle_thread_advisor"]
+    assert [e["id"] for e in _exceptions()] == ["idle_thread_advisor", "rule_compact"]
     assert gate(rows, layer_class.CLASS, _exceptions()) == []
 
 
