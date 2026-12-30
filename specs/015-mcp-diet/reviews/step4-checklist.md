@@ -59,7 +59,8 @@ Evidence: *real* = a small script against a temporary home produced it from an o
 ## Tests and documents
 
 - [ ] T1 `cli/test/diet_review.test.js`: does each test fail without its fix (MCP side)
-- [ ] T2 The other suites of the MCP diet at the reviewed commit: names and counts
+- [x] T2 The other suites of the MCP diet at the reviewed commit: names and counts
+  - At `e574c902`, heavy-run on FMP (macOS): `mcp_diet` 12, `mcp_diet_apply` 22, `mcp_diet_hook` 7, `mcp_diet_probe` 2, `mcp_diet_uninstall` 5, all passed, 0 skipped. They are part of the 188 of the rule diet's checklist.
 - [ ] T3 Affected suites run at the pushed commit: counts read from the summary
 - [x] D1 `CHANGELOG.md` entry against the code
   - As in the rule diet's checklist; the sizes are added.
@@ -74,4 +75,4 @@ G1 to G16 are in the rule diet's checklist. The tests are in `cli/test/diet_step
 |---|---|---|---|---|
 | M1 | P2 | Sizes: a session that names a server three times counts it three times, and five tools announced together count only the longest name. The doc says "the largest announcement, not the sum". | real | fixed, `840d8709` |
 | M2 | P3 | The SC-006 counter "used afterwards" also counts a server whose name was only typed, while SC-006 asks for candidates **called** afterwards. It can only make the count higher, so the go-ahead it guards stays safe. | read | left, described in the doc |
-| M3 | P3 | `mcpServers:` in an agent file with Windows line ends, or with a `plugin:<plugin>:<server>` name, is not read, so that server can become a candidate. | read | fixed, `840d8709` |
+| M3 | P3 | `mcpServers:` in an agent file with Windows line ends, or with a `plugin:<plugin>:<server>` name, is not read, so that server can become a candidate. | read | fixed, `840d8709`; `4c235c66` took out a needless step of that fix, which cut a quoted name like `"dock #4"` |

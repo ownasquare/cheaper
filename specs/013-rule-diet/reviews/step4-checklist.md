@@ -62,7 +62,8 @@ Evidence: *real* = a small script against a temporary home produced it from an o
 ## Tests and documents
 
 - [ ] T1 `cli/test/diet_review.test.js`: does each test fail without its fix (rule side and core)
-- [ ] T2 The other suites of the rule diet at the reviewed commit: names and counts
+- [x] T2 The other suites of the rule diet at the reviewed commit: names and counts
+  - At `e574c902`, heavy-run on FMP (macOS), 14 files: 188 tests, 188 passed, 0 skipped. Shared and rule side: `diet_core` 18, `diet_review` 15, `rule_diet` 19, `rule_diet_apply` 26, `rule_diet_hook` 12, `rule_diet_uninstall` 5, `tool_diet` 38, `tool_diet_backups` 2, `uninstall_residue` 5. The MCP side is in the other checklist. So all of G1 to G16 was found under a green suite.
 - [ ] T3 Affected suites run at the pushed commit: counts read from the summary
 - [x] D1 `CHANGELOG.md` entry against the code
   - Two of its sentences were not true at `e574c902`: "no longer loses its undo record" (G2, G5) and "a restore made during the first scan is no longer undone" (G3). They are now; the second review is added.
@@ -76,10 +77,10 @@ Shared by both diets unless it says otherwise. The tests are in `cli/test/diet_s
 | Id | Severity | Finding | Evidence | State |
 |---|---|---|---|---|
 | G1 | P1 | `cheaper uninstall` shows a red row when a diet could not be restored, then removes the CLI anyway. The command it tells the user to run is gone, and nothing else can remove the entries. | real | fixed, `840d8709` |
-| G2 | P1 | A project path that is a link to a volume that is not mounted counts as present: `restore` says "restored" and drops the record while the entries are still in the file. `--forget-missing` also forgets a project whose parent folder only cannot be read. | real | fixed, `840d8709` |
+| G2 | P1 | A project path that is a link to a volume that is not mounted counts as present: `restore` says "restored" and drops the record while the entries are still in the file. `--forget-missing` also forgets a project whose parent folder only cannot be read. | real | fixed, `840d8709` and `7ccd4dab` (T3) |
 | G3 | P1 | A `restore`, `keep` or uninstall made while a sync is still listing the history (git may take 5 s) is undone by that sync, on the first run and on every later one. | forced (moment) | fixed, `840d8709` |
 | G4 | P1 | The record follows a folder by device and inode number alone. A folder that got a used number takes over another project's record and "restores" it, so the real entries stay for ever. A device number that changed since (another mount) makes a renamed project unfindable. The takeover also drops `keep` and `declined` choices of the project it lands on. | forced (ids) | fixed, `840d8709` |
-| G5 | P1 | Rename the project and put a new clone at the old path: `restore` says "restored" and drops the record; the renamed folder keeps the entries. A sync in the new clone does the same and stores the names as deleted by the user. | real | fixed, `840d8709` |
+| G5 | P1 | Rename the project and put a new clone at the old path: `restore` says "restored" and drops the record; the renamed folder keeps the entries. A sync in the new clone does the same and stores the names as deleted by the user. | real | fixed, `840d8709` and `7ccd4dab` (T3) |
 | G6 | P1 | The message for a folder that is not there sends a user who renamed or moved it to `--forget-missing`, which drops the only record, and that command then prints "restored … new sessions load them". | real | fixed, `840d8709` |
 | G7 | P2 | `sync` under `off` or `shadow` says "restored in 0 project(s)" with exit 0 for a project it could not restore; a busy lock is reported the same way. | real | fixed, `840d8709` |
 | G8 | P2 | `uninstall rule-diet` or `mcp-diet` alone says "load again" while the switch is still `on`; the next sync takes them off again. | real | fixed, `840d8709` |
