@@ -149,7 +149,7 @@ test('two processes at once write the same bytes', async () => {
   });
   assert.deepStrictEqual(await Promise.all([one(), one(), one(), one()]), [0, 0, 0, 0]);
   assert.strictEqual(read(c.place), EDITED);
-  assert.deepStrictEqual(fs.readdirSync(c.root).sort(), ['guard.js', 'manifest.json', 'verified']);
+  assert.deepStrictEqual(fs.readdirSync(c.root).sort(), ['guard.js', 'manifest.json', 'verified', 'written']);
 });
 
 test('the installed copy runs as a hook and prints one short line', () => {
@@ -394,7 +394,7 @@ test('a settings pattern with a group is read as the program reads it (FR-016)',
 });
 
 test('a source that is gone is said to be gone, not used in full', () => {
-  const c = world();
+  const c = setup();
   c.run();
   fs.rmSync(c.source);
   const out = c.run();

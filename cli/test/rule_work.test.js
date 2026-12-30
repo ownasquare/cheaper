@@ -13,9 +13,9 @@ const read = (file) => fs.readFileSync(file, 'utf8');
 const json = (file) => JSON.parse(read(file));
 const put = (file, value) => fs.writeFileSync(file, typeof value === 'string' ? value : JSON.stringify(value));
 
-const PAD = 'The shed keys are always kept in the blue box by the side door so that the whole team can reach them there.';
-const PAD_SHORT = 'Shed keys can always stay in the blue box by the side door.';
-const PADS = 6;
+const PAD = 'The shed keys are kept in the blue box by the side door so that the whole team can reach them there.';
+const PAD_SHORT = 'Shed keys can stay in the blue box by the side door.';
+const PADS = 10; // the saving must outweigh the first line, which holds a temporary folder's path twice
 
 // A source of the planted rules and some long lines; the copy is the planted copy and those lines, shortened.
 function made(extra = {}) {

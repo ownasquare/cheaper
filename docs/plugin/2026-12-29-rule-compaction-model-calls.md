@@ -156,3 +156,7 @@ not recognised unless the settings still name it as switched off.
   less time left in the run than one call may take; a call cut short by the end of the run is `stopped`.
 
 Tests: `rule_watch.test.js`, `rule_writer.test.js`. Whether a large real file needs 10 minutes is `unverified`.
+
+Correction (2026-12-30, found by the M4 test on its first run): the settings-file check did not match the plain name
+`ANTHROPIC_BASE_URL`, only `ANTHROPIC_<NAME>_BASE_URL`. So an address set in `settings.json` or managed settings did
+not stop an automatic run between the M4 commit and this one. It does now.

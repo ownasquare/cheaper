@@ -439,6 +439,6 @@ test('off typed during the self-check of an install by hand wins', async () => {
     `fs.writeFileSync(${JSON.stringify(features)}, '{"version":1,"overrides":{"rule_compact":"off"}}');\nconst dir = process.env.CLAUDE_CONFIG_DIR;`), 0o755);
   const r = await RC.install(dir, { ...w.o, claude });
   assert.strictEqual(r.ok, false);
-  assert.match(r.reason, /switched? (was turned )?off/);
+  assert.match(r.reason, /switch(ed)? (was turned )?off/);
   assert.strictEqual(read(w.settings), SETTINGS);
 });

@@ -97,7 +97,8 @@ const writtenBefore = (root, key) => String(bytesOf(writtenFile(root, key)) || '
 function noteWritten(root, key, digest) {
   try {
     fs.mkdirSync(path.dirname(writtenFile(root, key)), { recursive: true });
-    fs.writeFileSync(writtenFile(root, key), [...writtenBefore(root, key).slice(-1), digest].join('\n'));
+    // The same bytes noted twice (two runs at once) keep the digest before them.
+    fs.writeFileSync(writtenFile(root, key), [...writtenBefore(root, key).filter((d) => d !== digest).slice(-1), digest].join('\n'));
   } catch { /* an unknown place is left alone and its original is named */ }
 }
 
@@ -347,7 +348,7 @@ function run({ configDir, env = process.env, managedFile = MANAGED } = {}) {
     }
     const kept = keepEdit(root, dir, key, entry);
     if (kept === undefined) { result.unwritable.push(entry.path); continue; }
-    if (kept) edited.push(`${kept} (of ${entry.path})`);
+    if (kept) edited.push(`${kept} (a copy of ${entry.path})`);
     if (gone) {
       try { fs.rmSync(place, { force: true }); } catch { result.unwritable.push(entry.path); }
       continue;
@@ -356,7 +357,7 @@ function run({ configDir, env = process.env, managedFile = MANAGED } = {}) {
     if (!put(entry.folder ? path.dirname(place) : root, place, wanted)) result.unwritable.push(entry.path);
   }
   const parts = [];
-  if (edited.length) parts.push(`an edit made in a copy was taken out and kept, put it into the file it is of: ${listed(edited)}`);
+  if (edited.length) parts.push(`an edit made in a copy was set aside, nothing is lost and the user decides where it goes: ${listed(edited)}`);
   if (copyLeftOut.length) {
     const all = copyLeftOut.length > 3 ? ` (every source is named in ${path.join(root, 'manifest.json')})` : '';
     parts.push(`these rules apply but their copies are left out, read these files now: ${listed(copyLeftOut)}${all}`);

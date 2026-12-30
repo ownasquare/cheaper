@@ -63,7 +63,7 @@ function findClaude(env) {
 const PROVIDER_HOST = 'https://api.anthropic.com';
 // In the settings file's `env` any of these gives the program another key, address or provider, which no variable
 // of the caller can take back.
-const OTHER_IN_SETTINGS = /^(ANTHROPIC_(API_KEY|AUTH_TOKEN|CUSTOM_HEADERS|UNIX_SOCKET|[A-Z]+_(BASE_URL|API_KEY))|AWS_BEARER_TOKEN_BEDROCK|CLAUDE_CODE_USE_[A-Z_]+)$/;
+const OTHER_IN_SETTINGS = /^(ANTHROPIC_(API_KEY|AUTH_TOKEN|BASE_URL|CUSTOM_HEADERS|UNIX_SOCKET|[A-Z_]+_(BASE_URL|API_KEY))|AWS_BEARER_TOKEN_BEDROCK|CLAUDE_CODE_USE_[A-Z_]+)$/;
 // In the caller's shell an address or a provider switch says where its own sessions go. A key or token alone does not:
 // it is dropped and the login is used.
 const OTHER_IN_SHELL = /^(ANTHROPIC_(UNIX_SOCKET|[A-Z_]*BASE_URL)|CLAUDE_CODE_USE_(BEDROCK|VERTEX|FOUNDRY))$/;

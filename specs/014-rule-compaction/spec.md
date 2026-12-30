@@ -216,7 +216,7 @@ FR-001 to FR-028 are built, or open with the slice named; each named test red wi
 
 ## Open after the max review (2026-12-30)
 
-Fixed, with tests written and not yet run: M1 to M9 to M15 and M20. Still open ([findings](reviews/max-checklist.md)):
+Fixed, with a test each: M1 to M16, M20, C10, and the slow `status` on a large history. Still open ([findings](reviews/max-checklist.md)):
 
 - **M17**, what stays: a settings file with arrays on one line comes back with the same values but not byte for byte
   (SC-008), since keeping the old bytes would mean keeping a second copy of the settings file; a second marketplace name
@@ -225,6 +225,11 @@ Fixed, with tests written and not yet run: M1 to M9 to M15 and M20. Still open (
   requirements named in the last paragraph of this file have still had no second reader but the max review.
 - **M19**, what stays: what the user is told when `off` cannot be stored has no test of its own.
 - **M21**, what stays: work folder files are pruned one by one by age, so a folder a person still uses can lose one.
+- **FR-008**: an added flag is a finding now; an added variable name in plain text is not.
+- **M10**, a limit: a place last written by an older guard has no record of its bytes, so an earlier fallback text
+  there is kept as if it were an edit.
+- **M17**: a loaded source that gains an import or passes 256 KB is dropped by `leaving()` as read in the code;
+  not tried.
 - **M4** and **M5** were not tried in the interactive terminal, the desktop app, with a key-store login or with an
   `apiKeyHelper`.
 - **M5, what stays:** a session under the desktop app that nobody reads (a sub-session, a scheduled task) reports `claude-desktop` as a person's does, as far as is known (`unverified`): it can give and use up a notice.
