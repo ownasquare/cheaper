@@ -1,0 +1,55 @@
+# Max review (pass 4): spec 014, rule compaction
+
+- **Reviewer:** Claude Opus 5.6 (`claude-opus-5-6`), effort `max`, agent `spec-author-max`. Did not write the spec or the code.
+- **Reviewed commit:** `7f70d19f` on `origin/dev` (2026-12-30). A later commit is named on the line that read it.
+- **Scope:** what changed since the earlier reviews (T010 and the defect fixes), the spec sections those touch, the
+  test results, and the seven questions in part C. Reading and small probes in temporary homes. No test suite is run here.
+- **Not touched:** source, tests, `spec.md`. The only file this review writes is this one.
+- **How to resume:** start at the first unticked line. Redo a ticked line only if its file changed after `7f70d19f`.
+- **Findings** are numbered `M1`, `M2`, ... and ranked in the last section. `probe` means run, `reading` means read only.
+
+## A. Documents
+
+- [ ] A1 `spec.md`: every FR, SC and edge case read; which ones the changes since the high review touch
+- [ ] A2 `tasks.md`: each ticked task names its files, test and done condition, and the code exists
+- [ ] A3 `blind-spots.md` and `reviews/high-review-checklist.md`: what was already found, what was left open
+- [ ] A4 `reviews/mutations.js`: which lines it holds, and whether the lines still exist in the source
+
+## B. Changes since the earlier reviews
+
+- [ ] B1 `77f2a066` FR-011: `rule_work.js`, `rule_writer.js` (quote of 8, planted sound lines, `file1`/`file2` keys)
+- [ ] B2 `4772befe` T010: `rule_compact.js` project and folder rule files, report only until seen
+- [ ] B3 `4772befe` T010: `rule_guard.js` project and folder part
+- [ ] B4 `4772befe` T010: `rule_watch.js` part, and `rule_compact_folder.test.js`
+- [ ] B5 `dc65c070`: profile off stores nothing, uninstall during install, Windows, no API key in automatic calls
+- [ ] B6 `2564d810`: `uninstall.js` restores before the command goes; `uninstall_cli_compact.test.js`
+- [ ] B7 `8fafedc6`, `67e798eb` (T014): `rule_diet.js` and compaction keep each other's exclusions
+- [ ] B8 `893b8fc4`: unusable feature store is off in guard, `describe()` and `features.py`
+- [ ] B9 `5f51a029`: no model call when the install would refuse; `off()` split
+- [ ] B10 `d9591577`: work folders pruned, switch shown in status, nothing built once the plugin is gone
+- [ ] B11 `74511042`: notice floor, other harness files named
+- [ ] B12 `360becb6`: guard reads managed exclusions and brace patterns
+- [ ] B13 `c770f028`: a path cut from a glob in `rule_ledger.js`
+- [ ] B14 `56faa437`: a record written by a command is no proof of a removed plugin
+
+## C. Questions to look hardest at
+
+- [ ] C1 Restore, off, uninstall and plugin removal: can any path leave an original excluded with no copy loaded?
+- [ ] C2 Can any path delete or overwrite a file the user wrote or edited (rule file, copy, settings, record)?
+- [ ] C3 Two sessions, two runs, a crash or a kill between two writes: lock, order of writes, recovery
+- [ ] C4 The off switch and an unreadable, missing or odd store: guard, hook, CLI and gateway give one answer
+- [ ] C5 Tokens spent without consent: every path that starts a model call, and every gate in front of it
+- [ ] C6 Project files: what is swapped, in which settings file, and what git then shows or commits
+- [ ] C7 New tests: could each one fail? Mocks, empty sets, wording-only assertions, unreachable branches
+- [ ] C8 Settings file handling: symlink, mode, comments, unknown keys, concurrent writer, empty or broken JSON
+- [ ] C9 Meaning: what the ledger, the judge and the self-check still let through after FR-007 and FR-011 changes
+- [ ] C10 Privacy: no rule text, account detail or spend in records, logs, docs or tests (the repository is public)
+
+## D. Test results
+
+- [ ] D1 `014-R1` 568/568 and `014-R3` 159/160: what they covered and at which commit; what no run has covered
+- [ ] D2 Tests changed by `56faa437`: read for a wrong expectation before their first run
+
+## Findings, ranked
+
+(none yet)
