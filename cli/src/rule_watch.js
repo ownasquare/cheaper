@@ -32,11 +32,7 @@ const PLACES = 'cheaper-compact';
 const estTokens = (chars) => Math.ceil(chars / 3.5);
 const estimate = (chars) => 4 * estTokens(chars); // both calls, both directions (plan step 9)
 
-// FR-020: user-level files of the harnesses that are watched and never built.
-const HARNESS_FILES = [
-  ['codex', '.codex/AGENTS.md'], ['grok', '.grok/AGENTS.md'], ['pi', '.pi/AGENTS.md'],
-  ['copilot', '.copilot/AGENTS.md'], ['gemini', '.gemini/GEMINI.md'], ['opencode', '.config/opencode/AGENTS.md'],
-];
+const { HARNESS_FILES } = guard;
 const PROJECT_FILES = ['CLAUDE.md', 'AGENTS.md', '.claude/CLAUDE.md', '.claude/AGENTS.md'];
 
 function context(opts) {
@@ -167,6 +163,22 @@ function look(x, state) {
     else out.push({ path: f, kind: was.kind, state: 'gone' });
   }
   state.files = files;
+  return out;
+}
+
+/** FR-020, for `status`: the other harnesses' files, each new, changed or same against what the last look kept. */
+function others(opts) {
+  const x = context(opts);
+  const kept = readState(x).files;
+  const out = [];
+  for (const [harness, rel] of HARNESS_FILES) {
+    const file = path.join(x.p.home, ...rel.split('/'));
+    let body;
+    try { body = fs.readFileSync(file); } catch { continue; }
+    const was = kept[file];
+    const sha = crypto.createHash('sha256').update(body).digest('hex');
+    out.push({ path: file, harness, bytes: body.length, state: !was ? 'new' : was.sha !== sha ? 'changed' : 'same' });
+  }
   return out;
 }
 
@@ -511,4 +523,4 @@ function alongside(argv, opts) {
   return run(['sync', ...flags, ...(at < 0 ? [] : ['--project', argv[at + 1]])], opts);
 }
 
-module.exports = { run, alongside, sync, build, skip, afterCommand, noteNotice, report, switchState, SYNC };
+module.exports = { run, alongside, sync, build, skip, afterCommand, noteNotice, report, switchState, others, SYNC };

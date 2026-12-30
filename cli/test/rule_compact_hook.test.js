@@ -10,7 +10,9 @@ const HOOK = path.join(__dirname, '..', 'assets', 'plugin', 'hooks', 'thrift.js'
 const T = require(HOOK);
 const WATCH = require('../src/rule_watch');
 const guard = require('../assets/plugin/hooks/rule_guard');
-const { world, read, put, cleanup } = require('./helpers/rule_models');
+const { world, ruleText, read, put, cleanup } = require('./helpers/rule_models');
+const RC = require('../src/rule_compact');
+const core = require('../src/diet_core');
 
 test.after(cleanup);
 
@@ -191,3 +193,32 @@ test('a link that points nowhere in the rules folder hides no other rule', (t) =
   assert.match(told(w.start()), /rules\/billing-steps\.md/);
 });
 
+
+test('the floor counts only files the CLI would compact', (t) => {
+  const w = hooked(t, []);
+  const big = ruleText('billing-steps', 500);
+  const rule = (name, body) => put(path.join(w.claude, 'rules', name), body);
+  put(path.join(w.claude, 'rules', 'other.txt'), 'invented\n');
+  rule('importing.md', `${big}\nSee @other.txt\n`);
+  rule('huge.md', 'x'.repeat(256 * 1024 + 1));
+  fs.symlinkSync(put(path.join(w.home, 'elsewhere.md'), big), path.join(w.claude, 'rules', 'linked.md'));
+  rule('latin.md', Buffer.concat([Buffer.from(big), Buffer.from([0xff])]));
+  rule('a[1].md', big);
+  for (const f of fs.readdirSync(path.join(w.claude, 'rules')).filter((n) => n.endsWith('.md'))) {
+    assert.ok(RC.refusal(core.basePaths(w.o), path.join(w.claude, 'rules', f), { excludes: [] }), `the CLI refuses ${f}`);
+  }
+  assert.strictEqual(told(w.start()), '', 'no notice over files that cannot be compacted');
+});
+
+test('another harness file is named in the notice when it is new or changed, and in status', (t) => {
+  const w = hooked(t);
+  const codex = put(path.join(w.home, '.codex', 'AGENTS.md'), 'invented\n');
+  assert.match(told(w.start()), /Watched only, never compacted: ~\/\.codex\/AGENTS\.md \(new, 9 bytes\)/);
+  assert.deepStrictEqual(RC.status(w.o).others.map((f) => [f.harness, f.bytes]), [['codex', 9]]);
+  w.watch({ noticeAt: w.t.now });
+  w.t.now += DAY + HOUR;
+  assert.strictEqual(told(w.start()), '', 'unchanged is not told again');
+  fs.appendFileSync(codex, 'more\n');
+  w.t.now += DAY + HOUR;
+  assert.match(told(w.start()), /AGENTS\.md \(changed, 14 bytes\)/);
+});

@@ -164,6 +164,43 @@ function put(root, place, wanted) {
   }
 }
 
+// FR-005, the part that looks at the file alone. Here, so that the CLI and the plugin hook's size floor count the
+// same files: a copy of the plugin has no CLI beside it.
+const MAX_SOURCE = 256 * 1024;
+const GLOB = /[*?[\]{}]/;
+
+// An `@path` outside code spans and fences that names an existing file.
+function hasImport(home, file, text) {
+  const bare = text.replace(/^[ \t]*(```|~~~)[^\n]*\n[\s\S]*?^[ \t]*\1[ \t]*$/gm, ' ').replace(/`[^`\n]*`/g, ' ');
+  for (const m of bare.matchAll(/(?:^|\s)@([^\s`'"()<>]+)/g)) {
+    const t = m[1].replace(/[.,;:]+$/, '');
+    const f = t.startsWith('~/') ? path.join(home, t.slice(2)) : path.resolve(path.dirname(file), t);
+    try { if (fs.statSync(f).isFile()) return true; } catch { /* not a file */ }
+  }
+  return false;
+}
+
+/** Why this file can have no copy, or null. `rule`: a file under rules/, which `paths:` makes load on demand. */
+function sourceRefusal(home, file, rule) {
+  let st;
+  try { st = fs.lstatSync(file); } catch { return 'the file cannot be read'; }
+  if (!st.isFile()) return 'not a regular file';
+  if (process.getuid && st.uid !== process.getuid()) return 'the file is not yours';
+  if (st.size > MAX_SOURCE) return 'larger than 256 KB';
+  let text;
+  try { text = new TextDecoder('utf-8', { fatal: true }).decode(fs.readFileSync(file)); } catch { return 'not valid UTF-8'; }
+  const fm = /^---\r?\n([\s\S]*?)\r?\n---/.exec(text);
+  if (rule && fm && /^paths\s*:/m.test(fm[1])) return 'has paths: frontmatter, so it loads on demand';
+  if (hasImport(home, file, text)) return 'has an @ import of an existing file';
+  return GLOB.test(file) ? 'its path has glob characters' : null;
+}
+
+// FR-020: user-level files of the harnesses that are watched and never built, under the home folder.
+const HARNESS_FILES = [
+  ['codex', '.codex/AGENTS.md'], ['grok', '.grok/AGENTS.md'], ['pi', '.pi/AGENTS.md'],
+  ['copilot', '.copilot/AGENTS.md'], ['gemini', '.gemini/GEMINI.md'], ['opencode', '.config/opencode/AGENTS.md'],
+];
+
 // As 013 matches `claudeMdExcludes` (rule_compact.js requires this one).
 function globRe(pattern) {
   let re = '';
@@ -265,7 +302,7 @@ function run({ configDir, env = process.env } = {}) {
   return result;
 }
 
-module.exports = { run, stateOf, storeDoc, DEFAULT, globRe, placeFor, folderPlace, folderSource, ownsPlace, noteWritten };
+module.exports = { run, stateOf, storeDoc, sourceRefusal, HARNESS_FILES, DEFAULT, globRe, placeFor, folderPlace, folderSource, ownsPlace, noteWritten };
 
 if (require.main === module) {
   try {

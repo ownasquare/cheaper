@@ -197,3 +197,11 @@ installed by hand.
 
 **Unverified (no real program here):** research P10, P11 and P14 with the installed copy; an edit between two sessions
 and within one; a nested folder below the project; whether Claude Code counts an empty `CLAUDE.md`.
+
+## The notice's size floor and other harnesses (2026-12-30)
+
+- The 10,000-token floor of the hook counts the files the CLI would compact: `sourceRefusal()` of `rule_guard.js`
+  is the one test of a file (regular, own, at most 256 KB, UTF-8, no `paths:` on a rule, no `@` import of an existing
+  file, no glob characters), used by both, and the hook also leaves out what `skip` names.
+- The notice names another harness's user file that is new or changed since the user was last told, with its size
+  (FR-020), after the first notice or in it. `status` lists these files too, against the last look.

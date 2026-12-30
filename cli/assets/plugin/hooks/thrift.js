@@ -338,8 +338,8 @@ const plain = (s) => String(s).replace(/[\x00-\x1f\x7f]/g, '').slice(0, 120);
 const compactFile = (name) => path.join(os.homedir(), '.cheaper', 'rule-compact', name);
 const underHome = (f) => plain(path.relative(claudeHome(), f));
 
-// The user CLAUDE.md and user rules that load at start and are not left out by the user's settings.
-function swappableRules() {
+// The user CLAUDE.md and user rules a copy can stand in for, by the guard's test of each file (as the CLI does).
+function swappableRules(guard, skip) {
   const files = [path.join(claudeHome(), 'CLAUDE.md')];
   const walked = new Set();
   const walk = (dir) => {
@@ -358,17 +358,20 @@ function swappableRules() {
   walk(path.join(claudeHome(), 'rules'));
   const excluded = excludeMatcher(null);
   const out = [];
+  const rules = path.join(claudeHome(), 'rules') + path.sep;
   for (const f of files) {
-    if (excluded(f)) continue;
+    const name = path.basename(f);
+    if (excluded(f) || name === 'MEMORY.md' || name === 'CLAUDE.local.md' || skip.includes(f)) continue;
+    if (guard.sourceRefusal(os.homedir(), f, f.startsWith(rules))) continue;
     let text;
     try { text = fs.readFileSync(f, 'utf8'); } catch { continue; }
-    if (!frontmatterHasPaths(text)) out.push({ file: f, tokens: estTokens(text.length) });
+    out.push({ file: f, tokens: estTokens(text.length) });
   }
   return out;
 }
 
-function firstNotice(chosenOn) {
-  const files = swappableRules();
+function firstNotice(chosenOn, guard, skip) {
+  const files = swappableRules(guard, skip);
   const total = files.reduce((n, f) => n + f.tokens, 0);
   if (total < COMPACT_FLOOR) return null;
   const top = files.sort((a, b) => b.tokens - a.tokens).slice(0, 3).map((f) => underHome(f.file) + ' ~' + k(f.tokens));
@@ -377,6 +380,19 @@ function firstNotice(chosenOn) {
     + 'which uses your tokens, checks them, then adds the keys claudeMdExcludes and hooks.SessionStart to '
     + plain(path.join(claudeHome(), 'settings.json')) + ' and loads the copies instead. Your files are not changed. '
     + 'To stop it: cheaper rules compact off';
+}
+
+// FR-020: the user files of other harnesses that are new or changed since the user was last told. `seen` is the stamp's.
+function harnessNotice(guard, seen) {
+  const now = {};
+  const lines = [];
+  for (const [, rel] of guard.HARNESS_FILES) {
+    let body;
+    try { body = fs.readFileSync(path.join(os.homedir(), ...rel.split('/'))); } catch { continue; }
+    now[rel] = crypto.createHash('sha256').update(body).digest('hex').slice(0, 16);
+    if (seen[rel] !== now[rel]) lines.push('~/' + rel + ' (' + (seen[rel] ? 'changed' : 'new') + ', ' + body.length + ' bytes)');
+  }
+  return lines.length ? { text: 'Watched only, never compacted: ' + lines.join(', ') + '.', now } : null;
 }
 
 // Automatic runs not yet told: files, sizes, tokens and what was refused.
@@ -414,11 +430,17 @@ function ruleCompact(now) {
   let first = false;
   if (!(now - (stamp.shownAt || 0) < DAY_MS)) {
     if (!noticed) {
-      note = firstNotice(chosenOn);
+      note = firstNotice(chosenOn, guard, Array.isArray(state.skip) ? state.skip : []);
       first = Boolean(note);
     } else {
       const run = runNotice(stamp.toldUpTo || 0);
       if (run) { note = run.text; stamp.toldUpTo = run.upTo; }
+    }
+    // Not before the first notice: under the size floor there is none at all (spec, "on by default").
+    const other = first || noticed ? harnessNotice(guard, stamp.harness || {}) : null;
+    if (other) {
+      note = note ? note + ' ' + other.text : other.text;
+      stamp.harness = other.now;
     }
     if (note) writeJson(stampFile, { ...stamp, shownAt: now });
   }

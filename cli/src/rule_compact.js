@@ -14,12 +14,10 @@ const path = require('path');
 const { c } = require('./util');
 const { readJson } = require('./tool_diet');
 const core = require('./diet_core');
-const { globRe, placeFor, folderPlace, folderSource, ownsPlace, noteWritten, storeDoc } = require('../assets/plugin/hooks/rule_guard');
+const { globRe, placeFor, folderPlace, folderSource, ownsPlace, noteWritten, storeDoc, sourceRefusal } = require('../assets/plugin/hooks/rule_guard');
 
 const PLACES = 'cheaper-compact';
-const MAX_SOURCE = 256 * 1024;
 const TARGET = 0.34;              // proposed (FR-021)
-const GLOB = /[*?[\]{}]/;
 // FR-019 (T010). False until a real session has been seen to get an edited folder file back in that same session
 // (research P10, P11, P14 and the edit): until then a project or folder file is reported and not swapped.
 const FOLDER_SWAP = false;
@@ -111,17 +109,6 @@ const NEVER = {
 };
 
 
-// An `@path` outside code spans and fences that names an existing file.
-function hasImport(p, file, text) {
-  const bare = text.replace(/^[ \t]*(```|~~~)[^\n]*\n[\s\S]*?^[ \t]*\1[ \t]*$/gm, ' ').replace(/`[^`\n]*`/g, ' ');
-  for (const m of bare.matchAll(/(?:^|\s)@([^\s`'"()<>]+)/g)) {
-    const t = m[1].replace(/[.,;:]+$/, '');
-    const f = t.startsWith('~/') ? path.join(p.home, t.slice(2)) : path.resolve(path.dirname(file), t);
-    try { if (fs.statSync(f).isFile()) return true; } catch { /* not a file */ }
-  }
-  return false;
-}
-
 // ---- project and folder files (FR-019)
 
 // Git, if there is any, has to ignore the place. No `.git` upwards means no git; anything unsure is a refusal.
@@ -176,17 +163,8 @@ function refusal(p, file, ctx) {
   if (ctx.places && ctx.places.has(file)) return NEVER.place;
   const kind = kindOf(p, file);
   if (NEVER[kind]) return NEVER[kind];
-  let st;
-  try { st = fs.lstatSync(file); } catch { return 'the file cannot be read'; }
-  if (!st.isFile()) return 'not a regular file';
-  if (process.getuid && st.uid !== process.getuid()) return 'the file is not yours';
-  if (st.size > MAX_SOURCE) return 'larger than 256 KB';
-  let text;
-  try { text = new TextDecoder('utf-8', { fatal: true }).decode(fs.readFileSync(file)); } catch { return 'not valid UTF-8'; }
-  const fm = /^---\r?\n([\s\S]*?)\r?\n---/.exec(text);
-  if (kind === 'rule' && fm && /^paths\s*:/m.test(fm[1])) return 'has paths: frontmatter, so it loads on demand';
-  if (hasImport(p, file, text)) return 'has an @ import of an existing file';
-  if (GLOB.test(file)) return 'its path has glob characters';
+  const alone = sourceRefusal(p.home, file, kind === 'rule');
+  if (alone) return alone;
   if (ctx.excludes.some((x) => x === file || globRe(x).test(file))) return 'already excluded by your user settings';
   return kind === 'folder' ? folderRefusal(p, file, ctx) : null;
 }
@@ -267,6 +245,7 @@ function status(opts) {
     swapped: { files: swapped, sourceBytes: source, copyBytes: copies },
     ratio, sessionRatio: swapped ? ratioOf(total, total - copies + source) : null,
     target: TARGET, targetMissed: ratio !== null && ratio > TARGET, leftOut: leftOut(p),
+    others: require('./rule_watch').others(o),
     notes, handRemoved: handRemoved(p), watch: require('./rule_watch').report(o),
   };
 }
@@ -1012,6 +991,10 @@ function renderStatus(s) {
   else {
     out.push(`  swapped ${s.swapped.files}: sources ${s.swapped.sourceBytes} bytes, copies ${s.swapped.copyBytes} bytes, ratio ${pct(s.ratio)} (measured)`);
     out.push(`  whole session ratio ${pct(s.sessionRatio)} (measured)${s.targetMissed ? `; target missed (at most ${pct(s.target)})` : ''}`);
+  }
+  for (const f of s.others) {
+    const since = f.state === 'same' ? 'unchanged' : f.state;
+    out.push(`    ${f.path}  ${f.bytes} bytes (measured), ${since} since the last look` + c.dim('  watched only, never compacted'));
   }
   for (const n of s.notes) out.push('  ' + n);
   if (s.handRemoved) out.push('  an entry of Cheaper\'s was removed from your settings by hand; run `cheaper rules compact off` to restore the rest');
