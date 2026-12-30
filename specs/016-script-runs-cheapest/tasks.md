@@ -6,20 +6,20 @@
 
 ## Phase 1: text, agent, exception
 
-- [ ] **T001** (FR-001 to FR-005, FR-007, FR-012, FR-014) *high effort* The shared file with its standalone part, the agent and the recorded exception. Files: `PL/hooks/script_rule.js` (new), `PL/agents/cheaper-script-runner.md` (new), `cli/test/script_rule.test.js` (new), `cli/test/loss_policy_text.test.js`, `docs/quality/text-for-the-model.md`, `specs/007-zero-loss-compression/spec.md` (one line under FR-019 that names this exception), `docs/plugin/2026-12-29-script-runner.md` (new).
-  - Test, text: `RULE` at most 800 characters, one assertion per clause of FR-004; `OFF_LINE` at most 160; no versioned model id in either file.
+- [ ] **T001** (FR-001, FR-001a, FR-002 to FR-005, FR-007, FR-012, FR-014) *high effort* The shared file with its standalone part, the agent and the recorded exception. Files: `PL/hooks/script_rule.js` (new), `PL/agents/cheaper-script-runner.md` (new), `cli/test/script_rule.test.js` (new), `cli/test/loss_policy_text.test.js`, `docs/quality/text-for-the-model.md`, `specs/007-zero-loss-compression/spec.md` (one line under FR-019 that names this exception), `docs/plugin/2026-12-29-script-runner.md` (new).
+  - Test, text: the instruction at most 800 characters with either agent name, the two forms differ in the name only, one assertion per clause of FR-004; `OFF_LINE` at most 160; no versioned model id in either file.
   - Test, agent: the four fields exactly; tools are Bash and Read only; the description has the condition of FR-003; the body names all four result words, "never edit" and "never diagnose".
   - Test, cheapest: `representative.anthropic.cheap` in `GW/app/model_prices.json` is a haiku model, and no Anthropic model in the routing list has a lower input or output price.
   - Test, switch: a table of the seven cases of FR-007, plus an unknown stored word.
   - Test, standalone run: through a real node process with a temporary home, start, on, off and "once" as in T002; no agent file gives nothing; a bad event, a read-only home and a damaged state file give nothing and exit 0; the 51st session drops the oldest; the state file has mode 0600 and holds no session id.
-  - Test, exception: the scan passes with the two named exceptions; the same sentence placed in `router-policy.md`, in `THREAD_RULE` or in another agent fails.
+  - Test, exception: the instruction is in the scanned list and matches `smaller_model` and nothing else; removing the exception turns the test red; the agent's description matches no pattern; the same sentence placed in `router-policy.md`, in `THREAD_RULE` or in another agent fails.
   - Planted fault: `model: sonnet` in the agent; then a damaged features file read as on. A named test goes red each time. Neighbours: `cli/test/plugin_model_ids.test.js`, `cli/test/opus_offer.test.js`, `cli/test/rule_guard.test.js`.
   - Done when: they pass and the doc has what, why, limits and rollback.
 
 ## Phase 2: wiring (T004 and T005 start once T001 is written)
 
 - [ ] **T002** (FR-008, FR-009, FR-011) Plugin hook. Files: `PL/hooks/thrift.js`, `cli/test/script_rule_hook.test.js` (new), `cli/test/thrift_budget.test.js` (the measured size, if it is pinned).
-  - Test: default gives the line once at start and never at the next prompt; start after resume, clear and compact gives it again; on in a running session gives it once; off gives `OFF_LINE` once, then nothing; off from the start equals the output of the same hook with the shared file removed, byte for byte; shared file missing keeps the other lines; Quality profile without a choice gives nothing.
+  - Test: the line names `adaptive-model-router:cheaper-script-runner`, built from `name` in `plugin.json` and in the agent file, so a rename turns it red; default gives the line once at start and never at the next prompt; start after resume, clear and compact gives it again; on in a running session gives it once; off gives `OFF_LINE` once, then nothing; off from the start equals the output of the same hook with the shared file removed, byte for byte; shared file missing keeps the other lines; Quality profile without a choice gives nothing.
   - Planted fault: drop the `scriptTold` record; the "once" test goes red. Neighbours: `cli/test/thrift_hooks.test.js`, `cli/test/block_handover.test.js`, `cli/test/spend_notices.test.js`, `cli/test/plan_gate.test.js`, `cli/test/rule_diet_hook.test.js`, `cli/test/rule_compact_hook.test.js`.
   - Done when: they pass.
 - [ ] **T003** (FR-015) Plugin version and texts; same owner as T002, right after it, in one push so that `dev` never holds a changed plugin with an old version. Files: `PL/.claude-plugin/plugin.json` (next free version, true description), `PL/.claude-plugin/content-manifest.json` (old version and digest into `published`, new digest and file count), `PL/README.md`.
@@ -47,6 +47,7 @@
 
 - [ ] **T008** (FR-001 to FR-004, FR-008; SC-001 to SC-006) Real sessions in a scratch repository with its own configuration folder. Files: `docs/plugin/2026-12-29-script-runner.md` (results). Test: `cli/test/script_rule_hook.test.js` against the installed copy, then by hand:
   - A made-up suite that prints over 8 KB: one passing run, one with 3 planted failures, one log readback, one small command. Then the same three with the switch off, and a switch-off in a running session.
+  - First write down the agent's name as Claude Code lists it, for the plugin and for a plain install, and compare it with the line.
   - Record per run: helper used or not, its model and first-call input tokens (through Cheaper's own reader, numbers only), its answer against the planted truth, `git status --porcelain` before and after, seconds.
   - Repeat one run with the plugin replaced by a plain install. If `omitClaudeMd` has no effect in a plugin agent, or the first call is over 50,000 tokens, stop and correct the design before T009.
   - Uses the owner's normal Claude plan; keep it to about ten short sessions. No paid API key.
@@ -72,7 +73,7 @@
 
 | Requirement | Task | Requirement | Task |
 |---|---|---|---|
-| FR-001 to FR-005 | T001 | FR-013 | T005 |
+| FR-001, FR-001a, FR-002 to FR-005 | T001, T002 | FR-013 | T005 |
 | FR-006, FR-007 | T001, T005 | FR-014 | T001, T005 |
 | FR-008, FR-009, FR-011 | T002 | FR-015 | T003 |
 | FR-010 to FR-012 | T001, T002, T004 | FR-016 | T007 |

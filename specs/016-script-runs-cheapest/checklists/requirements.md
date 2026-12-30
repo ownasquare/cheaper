@@ -11,7 +11,7 @@ Checked by the author on 2026-12-29 against spec.md, plan.md and tasks.md. It ch
 
 ## Requirements
 
-- [x] Every requirement can be tested, and each has a task (FR-001 to FR-016).
+- [x] Every requirement can be tested, and each has a task (FR-001 to FR-016, with FR-001a).
 - [x] Every success criterion has a number or an exact comparison.
 - [x] Each user story has Given, When, Then scenarios and can be tested alone.
 - [x] Off is defined for a new session, a running session, a stored profile and a damaged file.

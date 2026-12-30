@@ -31,7 +31,7 @@
 
 **Why this priority**: it is the request. **Independent test**: a Claude Code session with the plugin and a scratch repository.
 
-1. **Given** a default install and a session on Opus or Sonnet, **When** the user asks to run a test suite whose output is over 8 KB, **Then** the session starts `cheaper-script-runner` with the exact commands and folder, and the transcript shows that agent's calls on the Haiku tier.
+1. **Given** a default install and a session on Opus or Sonnet, **When** the user asks to run a test suite whose output is over 8 KB, **Then** the session starts the helper agent with the exact commands and folder, and the transcript shows that agent's calls on the Haiku tier.
 2. **Given** the suite fails, **When** the helper answers, **Then** the answer has FAIL, the exit code, the counts, the failing names, the first error lines and the log path, the helper changed no file, and the session's own model finds the cause.
 3. **Given** a very small command (`git status`), **When** the session needs it, **Then** it runs in the session.
 4. **Given** a log that a finished script wrote, **When** the session needs its result, **Then** the helper reads the log and gives the same short answer.
@@ -69,6 +69,7 @@
 ### Agent and instruction
 
 - **FR-001** Cheaper MUST ship the Claude Code agent `cheaper-script-runner`: `model: haiku`, `effort: low`, `tools: Bash, Read`, `omitClaudeMd: true`.
+- **FR-001a** The instruction MUST name the agent as that install lists it: `adaptive-model-router:cheaper-script-runner` from the plugin (Claude Code puts the plugin's name before a plugin agent), `cheaper-script-runner` after a plain install. One text, with the name as its only variable part.
 - **FR-002** The agent's body MUST say: run exactly the given commands in the given folder; send long output to a log file and read what is needed; answer PASS, FAIL, NOT RUN or UNKNOWN per command with exit code, counts, failing names, the first error lines as printed and the log path; never diagnose, never edit a file, never retry in a loop, never report as passed something not read.
 - **FR-003** The agent's description MUST NOT ask to be chosen by itself: it is used when Cheaper's script-runner line is in the session or the user asks. This is what makes "off" real while the file stays installed.
 - **FR-004** The instruction MUST be at most 800 characters and MUST say: hand over script runs and readback; give exact commands and folder; do not also run or read them; keep it here when the output is under about 8 KB, when already on the cheapest tier, when no agent can be started, when the command does not end by itself, or when the user's instructions name another agent for it; a failure comes back to this session to find and fix; nothing that already runs without a model is handed to one.
@@ -90,7 +91,7 @@
 ### Honesty and records
 
 - **FR-013** No saving figure, row or claim MUST be shown for this feature. The helper's calls already appear in Cheaper's per-model counts as subagent calls; that stays as it is.
-- **FR-014** The exception to spec 007 FR-019 MUST be recorded with the owner's words in `docs/quality/text-for-the-model.md`, spec 007 and `docs/release/feature-exceptions.json`, and the text test MUST allow exactly this instruction and this agent file by name. Its patterns MUST NOT be weakened.
+- **FR-014** The exception to spec 007 FR-019 MUST be recorded with the owner's words in `docs/quality/text-for-the-model.md`, spec 007 and `docs/release/feature-exceptions.json`, and the text test MUST scan the instruction (today it scans a fixed list that would miss it) and allow it by name for the pattern `smaller_model` only. No other text gets an exception: the agent's description, the plugin's description and every other scanned text MUST still match no pattern. The patterns MUST NOT be weakened.
 - **FR-015** The plugin's description in `plugin.json` MUST stop saying that smaller models act only when asked, and name this one exception and its switch.
 - **FR-016** `app.py` and `router.py` MUST be unchanged by this feature.
 
@@ -109,7 +110,7 @@ The row's text says "Claude Code only". A harness is added only after a live run
 
 ## Success Criteria
 
-- **SC-001** In 3 of 3 live runs in a scratch repository (over 8 KB of output, one passing, one failing, one log readback), the run or reading happens in `cheaper-script-runner`, whose recorded calls are 100% on the Haiku tier.
+- **SC-001** In 3 of 3 live runs in a scratch repository (over 8 KB of output, one passing, one failing, one log readback), the run or reading happens in the helper agent, whose recorded calls are 100% on the Haiku tier.
 - **SC-002** For the failing run the answer names every failing test planted (3 of 3), and `git status --porcelain` is the same before and after the helper.
 - **SC-003** With the switch off, 0 of 3 of the same runs use the helper, and the hook output is identical to the recorded one without the feature.
 - **SC-004** After turning the switch off in a running session, the next prompt carries the withdrawal once and 0 further lines.
@@ -135,7 +136,7 @@ Every task in [tasks.md](tasks.md) is ticked or listed as blocked with its owner
 - Q: Does an on-by-default line that asks for a cheaper model break spec 007 FR-019? → A: Yes, so it is a named exception on the owner's explicit request, limited to running scripts and reading their output. The helper never judges, so the answer's quality rests on the session's model.
 - Q: Should Cheaper show a saving? → A: No. What the session would have spent is not observable. The harness records which agent ran, so runs and tokens can be counted by hand in T008.
 - Q: Does it touch hooks, scheduled scripts or think-ahead steps? → A: No. Nothing in this feature starts a model; free stays free.
-- Q: What about the Quality profile? → A: unchanged rule: it holds default-on switches off. The feature's text says so. On the owner's Mac that profile is active, so T010 stores an explicit `on`, which is undone with one click.
+- Q: What about the Quality profile? → A: unchanged rule: it holds default-on switches off. The feature's text says so. On the owner's Mac that profile is active, so T009 stores an explicit `on`, which is undone with one click.
 
 ## Risks and rollback
 

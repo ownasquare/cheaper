@@ -44,6 +44,16 @@ In the session, each command costs a re-read of the context, and its output is w
 
 Assumed: 200-token brief, 200-token answer, 250 output tokens per call in the session and 200 in the helper, 1-hour cache in the session, 5-minute in the helper, one extra session turn. `n` = commands, `T` = later turns in the session.
 
+The two costs, with `C` context, `O` output of all commands, `H` helper start-up; session prices `read`, `out`, `write1h` at `C` tokens (`C+O` for the first formula), helper prices `h.*` at `H+O` tokens:
+
+```text
+in session  = n*(C*read + 250*out) + O*write1h + O*T*read
+handed over = 2*C*read + 200*out + 80*out + 200*write1h + 200*T*read
+            + (H+O)*h.write5m + n*(H+O)*h.read + (200*n + 200)*h.out
+```
+
+Table 2 takes `O` in steps of 100. Table 1 is `k*(C*read + 250*out) - (C*h.write5m + (k-1)*C*h.read + 250*k*h.out)`, with `C` held still, which favours neither side by much. The prices come from `pricing.rates_for(pricing.resolve_model(id), input_tokens=...)`.
+
 Table 2: smallest output, in tokens, from which the hand-off is cheaper (range over helper start-up 8k to 20k and T from 30 down to 5).
 
 | Session to helper | 50k, n=1 | 150k, n=1 | 50k, n=3 | 150k, n=3 |
@@ -75,6 +85,7 @@ Table 3: saving for one worked case (context 100k, 3 commands, 12,000 output tok
 - `haiku` is Haiku 5.5 on Anthropic's API and Haiku 4.5 on Bedrock, Google Cloud and Foundry; `ANTHROPIC_DEFAULT_HAIKU_MODEL` pins it. The catalog's cheap Anthropic representative is Haiku 5.5, so alias and catalog agree.
 - `omitClaudeMd` needs 2.1.271 or later. The owner's Mac has 2.1.346.
 - A tools list of Bash and Read takes away the edit tools and nested agents. Bash can still write files, so "never edits" stays an instruction, not a lock.
+- A plugin's agent is listed as `plugin-name:agent-name`; a user's agent by its bare name. Seen in a live session with this plugin (`adaptive-model-router:router-triage`).
 - A user's agent wins over a plugin's agent of the same name.
 - The harness writes a small record beside each subagent transcript that has an `agentType` key (key names read on the owner's Mac). Runs of this helper can therefore be counted; Cheaper's reader does not use the key today.
 

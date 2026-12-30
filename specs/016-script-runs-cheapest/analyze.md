@@ -18,10 +18,12 @@ Self-run on 2026-12-29 by the author of the spec, so not an independent review.
 | 8 | T002 and T004 both wrote `script_rule.js` | the standalone part moved to T001 |
 | 9 | The row could be on before anything read it | T005 lands last |
 | 10 | Two agents for one job where the user already has such a rule | FR-004: the user's instructions win |
+| 11 | Claude Code lists a plugin's agent as `plugin:agent`, so one bare name would be wrong for plugin users | FR-001a; T002 pins it, T008 checks the listed name |
+| 12 | The text test reads a fixed list and would never have seen the new instruction | FR-014: it is added to the scan; the exception covers that one text |
 
 ## Coverage
 
-16 of 16 requirements and 8 of 8 success criteria map to a task. No task lacks a requirement or criterion, except T006, which runs the union. No two tasks that run side by side write the same file.
+17 of 17 requirements (FR-001a included) and 8 of 8 success criteria map to a task. No task lacks a requirement or criterion, except T006, which runs the union. No two tasks that run side by side write the same file.
 
 ## Left open, on purpose
 
