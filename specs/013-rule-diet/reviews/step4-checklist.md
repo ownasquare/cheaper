@@ -42,41 +42,52 @@ Evidence: *real* = a small script against a temporary home produced it from an o
 
 ## Spec sections the change touches
 
-- [ ] R1 User stories US1 to US4
-- [ ] R2 FR-001 and FR-002 (inventory)
-- [ ] R3 FR-003 to FR-009 (usage and judgement)
-- [ ] R4 FR-010 to FR-015 (applying and undoing)
-- [ ] R5 FR-016 to FR-020 (session start, switch, rest)
-- [ ] R6 Edge cases
-- [ ] R7 SC-001 to SC-006 and which test proves each
-- [ ] R8 Out of scope, clarifications, definition of done; `tasks.md` and `plan.md` where they contradict the code
+- [x] R1 User stories US1 to US4
+  - US3 (get everything back) did not hold: G1 to G7 are ways in which entries stayed, or the user was told that they were gone. US4 failed in a folder that cannot be written (G10). US1 and US2 hold.
+- [x] R2 FR-001 and FR-002 (inventory)
+  - These two are the switch, not an inventory. Correct in the CLI, the hook and the registry. Under `off` and `shadow` a sync restores, but it hid what it could not restore: G7.
+- [x] R3 FR-003 to FR-009 (usage and judgement)
+  - The code does what they say. Left, in the doc: transcripts more than four folders below `subagents/`, and a rule used while the scan runs.
+- [x] R4 FR-010 to FR-015 (applying and undoing)
+  - FR-011 and FR-013 hold. FR-010: backups (G12) and a failed write (G9, G10). FR-012 did not hold for a project that moved (G4, G5) or was not opened for 90 days (G16). FR-014 did not hold: G1, G2, G5, G6, G11; its text now says that uninstall keeps the command. FR-015 did not hold while the history is listed: G3.
+- [x] R5 FR-016 to FR-020 (session start, switch, rest)
+  - FR-016: G6, G13. FR-017 and FR-018 hold; the 120 seconds had no test until now. FR-019: G14. FR-020 dropped every project without an exclusion after 90 days, against FR-012; its text is changed with G16.
+- [x] R6 Edge cases
+  - "Deleted or unmounted: kept and reported" did not hold for a link or a mount folder (G2) or a new folder at the old path (G5). The text now covers moved projects.
+- [x] R7 SC-001 to SC-006 and which test proves each
+  - SC-002: `rule_diet_apply.test.js` ("restore leaves the settings file byte-identical") and `diet_core.test.js` (two diets, both orders). It holds for those fixtures; inline arrays, CRLF and numbers beyond 2^53 are reformatted by an edit (doc, "Left"). SC-003: `rule_diet_hook.test.js`. SC-004: `rule_diet.test.js`. SC-001, SC-005 and SC-006 were proven by hand in T006 and are **not repeated** here; step 4 changed neither the hook nor what is written for a project that stays where it is.
+- [x] R8 Out of scope, clarifications, definition of done; `tasks.md` and `plan.md` where they contradict the code
+  - `plan.md`: the record lacked `sigs`, `rootId`, `dirId` and `pending`; "the backup covers it" was false; backups are capped at 20 a project, the 7 days are applied by nothing. Corrected. `tasks.md`: T001 to T005 stay unticked, for the reason written there. Nothing out of scope was touched.
 
 ## Tests and documents
 
 - [ ] T1 `cli/test/diet_review.test.js`: does each test fail without its fix (rule side and core)
 - [ ] T2 The other suites of the rule diet at the reviewed commit: names and counts
 - [ ] T3 Affected suites run at the pushed commit: counts read from the summary
-- [ ] D1 `CHANGELOG.md` entry against the code
-- [ ] D2 `docs/plugin/2026-12-29-rule-diet.md` against the code
+- [x] D1 `CHANGELOG.md` entry against the code
+  - Two of its sentences were not true at `e574c902`: "no longer loses its undo record" (G2, G5) and "a restore made during the first scan is no longer undone" (G3). They are now; the second review is added.
+- [x] D2 `docs/plugin/2026-12-29-rule-diet.md` against the code
+  - Corrected: the backup sentence, where backups are, moved projects, exit code 1, what uninstall keeps, the test list, the F12 gaps. New section "Step 4 review" with what was left and why.
 
 ## Findings and fixes
 
-Shared by both diets unless it says otherwise. "Open" is the state when the item was written; each line is updated when it is fixed.
+Shared by both diets unless it says otherwise. The tests are in `cli/test/diet_step4.test.js`; each name starts with the number of its finding.
 
 | Id | Severity | Finding | Evidence | State |
 |---|---|---|---|---|
-| G1 | P1 | `cheaper uninstall` shows a red row when a diet could not be restored, then removes the CLI anyway. The command it tells the user to run is gone, and nothing else can remove the entries. | real | open |
-| G2 | P1 | A project path that is a link to a volume that is not mounted counts as present: `restore` says "restored" and drops the record while the entries are still in the file. `--forget-missing` also forgets a project whose parent folder only cannot be read. | real | open |
-| G3 | P1 | A `restore`, `keep` or uninstall made while a sync is still listing the history (git may take 5 s) is undone by that sync, on the first run and on every later one. | forced (moment) | open |
-| G4 | P1 | The record follows a folder by device and inode number alone. A folder that got a used number takes over another project's record and "restores" it, so the real entries stay for ever. A device number that changed since (another mount) makes a renamed project unfindable. The takeover also drops `keep` and `declined` choices of the project it lands on. | forced (ids) | open |
-| G5 | P1 | Rename the project and put a new clone at the old path: `restore` says "restored" and drops the record; the renamed folder keeps the entries. A sync in the new clone does the same and stores the names as deleted by the user. | real | open |
-| G6 | P1 | The message for a folder that is not there sends a user who renamed or moved it to `--forget-missing`, which drops the only record, and that command then prints "restored … new sessions load them". | real | open |
-| G7 | P2 | `sync` under `off` or `shadow` says "restored in 0 project(s)" with exit 0 for a project it could not restore; a busy lock is reported the same way. | real | open |
-| G8 | P2 | `uninstall rule-diet` or `mcp-diet` alone says "load again" while the switch is still `on`; the next sync takes them off again. | real | open |
-| G9 | P2 | A failed write leaves `settings.local.json.cheaper-tmp-<pid>` in the project: a whole copy of the settings, `env` values included, which the `.gitignore` line does not cover. | forced (error) | open |
-| G10 | P2 | A project folder that cannot be written makes `sync` throw (a stack trace; the second diet does not run; an empty `.claude` may stay) and `keep` throw without storing the name. | real | open |
-| G11 | P3 | A settings file a diet created is deleted when it looks empty, without the last look every other write takes, so an edit made in that instant is lost. | forced (moment) | open |
-| G12 | P2 | All projects share one backup name and one cap of 20 files, so edits in 20 other projects delete a project's only backup; two edits in one millisecond write one file. | real | open |
-| G13 | P3 | `unkeep` prints a tick for a name that was never kept, and does not take the short name that `keep` takes. | real | open |
-| G14 | P3 | One dangling link in the rules folder makes the plugin's memory notice see no rule at all. | real | open |
-| G15 | P3 | A session that starts between the restore and the removal of the CLI in one uninstall can start a sync that writes entries after both are gone. | read | open |
+| G1 | P1 | `cheaper uninstall` shows a red row when a diet could not be restored, then removes the CLI anyway. The command it tells the user to run is gone, and nothing else can remove the entries. | real | fixed, `840d8709` |
+| G2 | P1 | A project path that is a link to a volume that is not mounted counts as present: `restore` says "restored" and drops the record while the entries are still in the file. `--forget-missing` also forgets a project whose parent folder only cannot be read. | real | fixed, `840d8709` |
+| G3 | P1 | A `restore`, `keep` or uninstall made while a sync is still listing the history (git may take 5 s) is undone by that sync, on the first run and on every later one. | forced (moment) | fixed, `840d8709` |
+| G4 | P1 | The record follows a folder by device and inode number alone. A folder that got a used number takes over another project's record and "restores" it, so the real entries stay for ever. A device number that changed since (another mount) makes a renamed project unfindable. The takeover also drops `keep` and `declined` choices of the project it lands on. | forced (ids) | fixed, `840d8709` |
+| G5 | P1 | Rename the project and put a new clone at the old path: `restore` says "restored" and drops the record; the renamed folder keeps the entries. A sync in the new clone does the same and stores the names as deleted by the user. | real | fixed, `840d8709` |
+| G6 | P1 | The message for a folder that is not there sends a user who renamed or moved it to `--forget-missing`, which drops the only record, and that command then prints "restored … new sessions load them". | real | fixed, `840d8709` |
+| G7 | P2 | `sync` under `off` or `shadow` says "restored in 0 project(s)" with exit 0 for a project it could not restore; a busy lock is reported the same way. | real | fixed, `840d8709` |
+| G8 | P2 | `uninstall rule-diet` or `mcp-diet` alone says "load again" while the switch is still `on`; the next sync takes them off again. | real | fixed, `840d8709` |
+| G9 | P2 | A failed write leaves `settings.local.json.cheaper-tmp-<pid>` in the project: a whole copy of the settings, `env` values included, which the `.gitignore` line does not cover. | forced (error) | fixed, `840d8709` |
+| G10 | P2 | A project folder that cannot be written makes `sync` throw (a stack trace; the second diet does not run; an empty `.claude` may stay) and `keep` throw without storing the name. | real | fixed, `840d8709` |
+| G11 | P3 | A settings file a diet created is deleted when it looks empty, without the last look every other write takes, so an edit made in that instant is lost. | forced (moment) | fixed, `840d8709` |
+| G12 | P2 | All projects share one backup name and one cap of 20 files, so edits in 20 other projects delete a project's only backup; two edits in one millisecond write one file. | real | fixed, `840d8709` |
+| G13 | P3 | `unkeep` prints a tick for a name that was never kept, and does not take the short name that `keep` takes. | real | fixed, `840d8709` |
+| G14 | P3 | One dangling link in the rules folder makes the plugin's memory notice see no rule at all. | real | left: `thrift.js` ships in the plugin, whose next version belongs to the live thread of spec 014; reported |
+| G15 | P3 | A session that starts between the restore and the removal of the CLI in one uninstall can start a sync that writes entries after both are gone. | read | fixed, `840d8709` |
+| G16 | P3 | A project that was not opened for 90 days was dropped from the record together with the names the user had taken out by hand (and, in the MCP diet, their reason), so a later sync added those entries again. Found while fixing. | read, then a red test | fixed, `840d8709` |

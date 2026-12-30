@@ -51,7 +51,7 @@
 
 **Surfaces**
 - **FR-013** While entries apply, session start gives the model one line of at most 400 characters: `[Cheaper mcp] Off in this project, never called in its history: <names>. If the task needs one, run "cheaper mcp keep <name>" and tell the user; it may need a new session.`
-- **FR-014** `cheaper mcp status [--json]`, `sync`, `restore`, `keep <name>`, `unkeep <name>`, with `--project <dir>`. `keep` holds for that project only. Sizes are characters / 3.5 of names plus instructions seen, labelled "estimate"; tools loaded upfront show as "unknown", never 0. No saving is claimed or recorded.
+- **FR-014** `cheaper mcp status [--json]`, `sync`, `restore [--forget-missing]`, `keep <name>`, `unkeep <name>`, with `--project <dir>`. `keep` holds for that project only. Sizes are characters / 3.5 of names plus instructions seen, labelled "estimate"; tools loaded upfront show as "unknown", never 0. No saving is claimed or recorded.
 - **FR-015** The hook starts at most one process per session start, under 013 FR-017's limits. With both diets due it reads each transcript once for both. With `mcp_diet` off and no record, the hook behaves exactly as today.
 - **FR-016** With `mcp_diet` at `shadow` or `on`, `unusedNotice` leaves its MCP half out. Its sentence that each server "adds its tool schemas to every request" is corrected.
 - **FR-017** Stored: server names, verdicts, counts, sizes, digests of transcript paths, project folders. Never a server's address, command, environment, instructions text, or any prompt. The one exception is FR-008's backup, a whole private copy of the settings file before each edit.

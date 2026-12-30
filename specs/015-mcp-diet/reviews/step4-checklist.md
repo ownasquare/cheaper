@@ -3,7 +3,7 @@
 - Reviewer: Claude Opus 5.6 (`spec-author-max`), effort max. It did not write the code or the spec.
 - Reviewed commit: `e574c902` ("fix(013, 015): findings of the step 2 code review of both diets"), read at `983142bc` (origin/dev).
 - Question of this pass: can the diet lose or wrongly restore a user's settings? It writes settings files and keeps undo records.
-- The shared core (`diet_core.js`) and the shared parts of `uninstall.js` and `thrift.js` are reviewed in `specs/013-rule-diet/reviews/step4-checklist.md` (findings G1 to G15, most of them reproduced through `cheaper mcp`); this file holds the MCP side (findings M1 and up).
+- The shared core (`diet_core.js`) and the shared parts of `uninstall.js` and `thrift.js` are reviewed in `specs/013-rule-diet/reviews/step4-checklist.md` (findings G1 to G16, most of them reproduced through `cheaper mcp`); this file holds the MCP side (findings M1 and up).
 - Rule: one line per item; tick it, write findings under it, commit and push before the next.
 
 Severity: **P1** data loss, wrong restore or a false statement to the user about it; **P2** wrong behaviour the spec forbids; **P3** small or cosmetic.
@@ -39,29 +39,39 @@ Evidence: *real* = a small script against a temporary home produced it from an o
 
 ## Spec sections the change touches
 
-- [ ] R1 User stories US1 to US4
-- [ ] R2 FR-001 (the probe)
-- [ ] R3 FR-002 to FR-006 (inventory and usage)
-- [ ] R4 FR-007 to FR-012 (applying and undoing)
-- [ ] R5 FR-013 to FR-017 (session start, switch, rest)
-- [ ] R6 Edge cases
-- [ ] R7 SC-001 to SC-006 and which test proves each
-- [ ] R8 Out of scope, clarifications, definition of done; `tasks.md` and `plan.md` where they contradict the code
+- [x] R1 User stories US1 to US4
+  - US1: the sizes were wrong (M1). US3: `keep` failed in a folder that cannot be written (G10). US4 did not hold: G1 to G7. US2 holds.
+- [x] R2 FR-001 (the probe)
+  - FR-001 is the switch; the probe is T001. Both are right: the table of proven kinds in the code is the one in the doc.
+- [x] R3 FR-002 to FR-006 (inventory and usage)
+  - FR-006, "named in your settings", missed some agent files (M3). The rest holds.
+- [x] R4 FR-007 to FR-012 (applying and undoing)
+  - FR-010: the second look at the transcripts ends just before the write lock is taken, so a call in the moment between is missed; left, and now in the doc. FR-011: the note about a created file was also taken from a record of another folder (G5). FR-012: G1 to G7; its text is changed. FR-007 to FR-009 hold.
+- [x] R5 FR-013 to FR-017 (session start, switch, rest)
+  - FR-014: sizes (M1); `restore --forget-missing` added to the text. FR-013 and FR-015 to FR-017 hold.
+- [x] R6 Edge cases
+  - As in the rule diet: G2 and G5. The text on moved projects is changed.
+- [x] R7 SC-001 to SC-006 and which test proves each
+  - SC-002: `mcp_diet_apply.test.js` and `diet_core.test.js` (four orders). SC-003: `mcp_diet_hook.test.js`. SC-004: `mcp_diet.test.js`. SC-005: `diet_core.test.js` for one read of each file; memory and start time by hand in T008. SC-001 by hand (T008, and step 2 for a plugin server). Nothing by hand is **repeated** here. SC-006 stays `unverified`; its counter can only be too high (M2).
+- [x] R8 Out of scope, clarifications, definition of done; `tasks.md` and `plan.md` where they contradict the code
+  - `plan.md` step 8: backups are now a folder per project. No other contradiction found.
 
 ## Tests and documents
 
 - [ ] T1 `cli/test/diet_review.test.js`: does each test fail without its fix (MCP side)
 - [ ] T2 The other suites of the MCP diet at the reviewed commit: names and counts
 - [ ] T3 Affected suites run at the pushed commit: counts read from the summary
-- [ ] D1 `CHANGELOG.md` entry against the code
-- [ ] D2 `docs/plugin/2026-12-29-mcp-diet.md` against the code
+- [x] D1 `CHANGELOG.md` entry against the code
+  - As in the rule diet's checklist; the sizes are added.
+- [x] D2 `docs/plugin/2026-12-29-mcp-diet.md` against the code
+  - Corrected: the sentence on sizes, `--forget-missing`, backups, the moment of the second look, what uninstall keeps, the test list. New section "Step 4 review".
 
 ## Findings and fixes
 
-G1 to G15 are in the rule diet's checklist. "Open" is the state when the item was written; each line is updated when it is fixed.
+G1 to G16 are in the rule diet's checklist. The tests are in `cli/test/diet_step4.test.js`; each name starts with the number of its finding.
 
 | Id | Severity | Finding | Evidence | State |
 |---|---|---|---|---|
-| M1 | P2 | Sizes: a session that names a server three times counts it three times, and five tools announced together count only the longest name. The doc says "the largest announcement, not the sum". | real | open |
-| M2 | P3 | The SC-006 counter "used afterwards" also counts a server whose name was only typed, while SC-006 asks for candidates **called** afterwards. It can only make the count higher, so the go-ahead it guards stays safe. | read | open |
-| M3 | P3 | `mcpServers:` in an agent file with Windows line ends, or with a `plugin:<plugin>:<server>` name, is not read, so that server can become a candidate. | read | open |
+| M1 | P2 | Sizes: a session that names a server three times counts it three times, and five tools announced together count only the longest name. The doc says "the largest announcement, not the sum". | real | fixed, `840d8709` |
+| M2 | P3 | The SC-006 counter "used afterwards" also counts a server whose name was only typed, while SC-006 asks for candidates **called** afterwards. It can only make the count higher, so the go-ahead it guards stays safe. | read | left, described in the doc |
+| M3 | P3 | `mcpServers:` in an agent file with Windows line ends, or with a `plugin:<plugin>:<server>` name, is not read, so that server can become a candidate. | read | fixed, `840d8709` |

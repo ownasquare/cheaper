@@ -53,7 +53,7 @@
 - **FR-015** One scan runs at a time; a second one ends at once. Writes take a short lock and re-read the switch, the record and the file just before writing, so a restore made during a scan is not undone.
 
 **Surfaces**
-- **FR-016** `cheaper rules status [--json]`, `sync`, `restore`, `keep <name>`, `unkeep <name>`, with `--project <dir>`. `status` shows state, history read (sessions, days, share of bytes), a verdict per rule, and token estimates (characters / 3.5, labelled "estimate") for rules loaded, excluded and candidate. It claims and records no saving.
+- **FR-016** `cheaper rules status [--json]`, `sync`, `restore [--forget-missing]`, `keep <name>`, `unkeep <name>`, with `--project <dir>`. `status` shows state, history read (sessions, days, share of bytes), a verdict per rule, and token estimates (characters / 3.5, labelled "estimate") for rules loaded, excluded and candidate. It claims and records no saving.
 - **FR-017** The hook starts `cheaper rules sync` detached at session startup, at most once a day per project, only under FR-002. That run ends itself after 120 seconds of reading at low priority; one started by hand reads to the end, at most 30 minutes.
 - **FR-018** While Cheaper's exclusions apply to the project, session start gives the model one line of at most 600 characters: which rules are not loaded and the folder to read them from when a task touches one.
 - **FR-019** The plugin's memory notice leaves out files matched by `claudeMdExcludes` and counts rules in subfolders.
