@@ -107,9 +107,14 @@ in a real but narrower case; P3 a test or doc gap; P4 wording.
 
 ## Close
 
-- [ ] C1 every finding fixed, or listed with severity, file and line, and a failure scenario
-- [ ] C2 `spec.md` Reviews table records that this pass ran
-- [ ] C3 everything on `origin/dev`, read back
+- [x] C1 every finding fixed, or listed with severity, file and line, and a failure scenario
+  - Fixed in `af111fbb` (plugin 0.5.32): M1 to M8, M10, M13, M14 and the documents of M9. Listed with the fix, not made
+    here: M11, M12 and the rest of M9.
+- [x] C2 `spec.md` Reviews table records that this pass ran
+- [x] C3 everything on `origin/dev`, read back
+  - `af111fbb` is contained in `origin/dev`, which names plugin 0.5.32 with the digest computed from its files. Still to
+    run by the coordinating thread: the test files that the change reaches, and `mutations.js` in a throwaway copy. Until
+    then the new tests are only known to do what a probe of the same calls did.
 
 ## Findings
 
