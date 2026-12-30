@@ -228,17 +228,24 @@ const real = (file) => {
   try { return fs.realpathSync(file); } catch { return file; }
 };
 
-/** What managed and project settings leave out, as a test of one path. The user's settings file is not a project's. */
-function projectExcludes(projectDir, userSettings, managed) {
-  const found = [];
-  const own = ['settings.json', 'settings.local.json'].map((name) => path.join(projectDir, '.claude', name));
-  for (const file of [managed, ...own]) {
-    if (real(file) === real(userSettings)) continue;
-    try {
-      const list = JSON.parse(fs.readFileSync(file, 'utf8')).claudeMdExcludes;
-      for (const entry of list) if (typeof entry === 'string') found.push([entry, globRe(entry), real(entry)]);
-    } catch { /* none, or not readable as a list */ }
+const excludesOf = (file) => {
+  try {
+    const list = JSON.parse(fs.readFileSync(file, 'utf8')).claudeMdExcludes;
+    return list.filter((entry) => typeof entry === 'string');
+  } catch {
+    return []; // none, or not readable as a list
   }
+};
+
+/**
+ * What the managed, project and user settings leave out, as a test of one path. `ours` are the entries Cheaper added
+ * to the user's file: they leave the originals out on purpose and say nothing about a project.
+ */
+function exclusions(projectDir, userSettings, managed, ours) {
+  const own = ['settings.json', 'settings.local.json'].map((name) => path.join(projectDir, '.claude', name));
+  const lists = [managed, ...own].filter((file) => real(file) !== real(userSettings)).flatMap(excludesOf);
+  lists.push(...excludesOf(userSettings).filter((entry) => !ours.has(entry)));
+  const found = lists.map((entry) => [entry, globRe(entry), real(entry)]);
   // Since 2.1.239 either side of a symlink matches (research R3).
   return (file) => {
     if (!found.length) return false;
@@ -258,6 +265,7 @@ function run({ configDir, env = process.env, managedFile = MANAGED } = {}) {
   const root = path.join(dir, 'cheaper-rules');
   const result = { line: '', fellBack: [], unread: [], unwritable: [] };
   const excluded = [];
+  const copyLeftOut = [];
   const manifest = manifestOf(root);
   if (manifest === null) return result;
   if (manifest === undefined) {
@@ -266,13 +274,18 @@ function run({ configDir, env = process.env, managedFile = MANAGED } = {}) {
   }
   const byHand = removedByHand(manifest.settings);
   const on = !byHand && stateOf('rule_compact', env, DEFAULT);
-  const dropped = projectExcludes(env.CLAUDE_PROJECT_DIR || process.cwd(), manifest.settings.file, managedFile);
+  const ours = new Set([...manifest.settings.paths, ...(manifest.settings.pending || [])]);
+  const dropped = exclusions(env.CLAUDE_PROJECT_DIR || process.cwd(), manifest.settings.file, managedFile, ours);
   for (const [key, entry] of Object.entries(manifest.sources)) {
     const place = placeFor(dir, key, entry);
     const name = entry.folder ? entry.path : key;
     const source = bytesOf(entry.path);
     // FR-016: a name pattern leaves the copy out too; a path does not, so the model is told.
-    if (source !== null && dropped(entry.path) && !dropped(place)) excluded.push(name);
+    if (source !== null && dropped(entry.path) !== dropped(place)) {
+      // The other way round nothing would load at all: the original by Cheaper's entry, the copy by this pattern.
+      if (dropped(place)) copyLeftOut.push(entry.path);
+      else excluded.push(name);
+    }
     if (source === undefined) {
       result.unread.push(entry.path);
       continue;
@@ -303,6 +316,10 @@ function run({ configDir, env = process.env, managedFile = MANAGED } = {}) {
     if (!put(entry.folder ? path.dirname(place) : root, place, wanted)) result.unwritable.push(entry.path);
   }
   const parts = [];
+  if (copyLeftOut.length) {
+    const all = copyLeftOut.length > 3 ? ` (every source is named in ${path.join(root, 'manifest.json')})` : '';
+    parts.push(`these rules apply but their copies are left out, read these files now: ${listed(copyLeftOut)}${all}`);
+  }
   if (result.unwritable.length) parts.push(`a rule could not be written, read this now: ${listed(result.unwritable)}`);
   if (result.unread.length) parts.push(`cannot be read: ${listed(result.unread)}`);
   if (byHand) parts.push('a settings entry was removed by hand, so the full rules are used');

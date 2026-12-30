@@ -328,3 +328,18 @@ test('self-check with no baseline is inconclusive: nothing new, and an installed
   assert.strictEqual(none.selfCheck, 'inconclusive', none.reason);
   assert.match(none.reason, /not found/);
 });
+
+test('a source whose copy a setting would leave out is refused (FR-016)', async () => {
+  for (const file of ['settings', 'managed']) {
+    const w = world();
+    const claudeMd = put(path.join(w.claude, 'CLAUDE.md'), original('CLAUDE'));
+    const pattern = `${path.join(w.claude, 'rules')}/**/CLAUDE.md`;
+    const dir = passed(w, claudeMd);
+    if (file === 'settings') put(w.settings, JSON.stringify({ claudeMdExcludes: [pattern] }));
+    else put(w.o.managedFile, JSON.stringify({ claudeMdExcludes: [pattern] }));
+    const r = await install(w, dir);
+    assert.strictEqual(r.ok, false, file);
+    assert.match(r.reason, /leave out its copy/);
+    assert.strictEqual(fs.existsSync(w.record), false);
+  }
+});

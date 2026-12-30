@@ -349,3 +349,19 @@ test('the module needs nothing outside Node', () => {
   assert.ok(names.length >= 3);
   for (const name of names) assert.ok(name.startsWith('node:'), name);
 });
+
+// A pattern over the rules folder leaves CLAUDE.md's copy out, while Cheaper's own entry leaves the original out.
+test('a setting that leaves out only the copy names the original to read now', () => {
+  const pattern = (c) => `${path.join(c.cfg, 'rules')}/**`;
+  const c = setup({ CLAUDE: [ORIGINAL, SHORT] });
+  const original = path.join(c.cfg, 'CLAUDE.md');
+  const line = c.run({ CLAUDE_PROJECT_DIR: project('settings.json', [pattern(c)]) }).line;
+  assert.match(line, /read these files now/);
+  assert.ok(line.includes(original), line);
+  // The same pattern among the user's own entries, beside Cheaper's.
+  write(c.settings.file, JSON.stringify({
+    claudeMdExcludes: [...c.settings.paths, pattern(c)],
+    hooks: { SessionStart: [{ hooks: [{ type: 'command', command: c.settings.hook }] }] },
+  }));
+  assert.match(c.run({ CLAUDE_PROJECT_DIR: project('settings.json', []) }).line, /read these files now/);
+});

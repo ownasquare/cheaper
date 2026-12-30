@@ -186,17 +186,13 @@ function others(opts) {
 function sources(x, state) {
   const { refusal } = require('./rule_compact');
   const m = manifestOf(x.p);
-  const s = (m && m.settings) || {};
-  const ours = new Set([...(s.paths || []), ...(s.pending || [])]);
-  const settings = readJson(path.join(x.p.claudeDir, 'settings.json'), {}) || {};
-  const excludes = (Array.isArray(settings.claudeMdExcludes) ? settings.claudeMdExcludes : [])
-    .filter((e) => typeof e === 'string' && !ours.has(e));
+  const lists = leftOutLists(x, m);
   const skipped = new Set(state.skip);
   const installed = new Map(Object.values((m && m.sources) || {}).map((v) => [v.path, v.sha]));
   const list = [];
   for (const file of ruleFiles(x.p)) {
     if (!fs.existsSync(file)) continue;
-    const reason = skipped.has(file) ? 'named in `cheaper rules compact skip`' : refusal(x.p, file, { excludes });
+    const reason = skipped.has(file) ? 'named in `cheaper rules compact skip`' : refusal(x.p, file, lists);
     if (reason) { list.push({ path: file, reason }); continue; }
     const text = fs.readFileSync(file, 'utf8');
     const sha = crypto.createHash('sha256').update(text).digest('hex');
@@ -205,17 +201,22 @@ function sources(x, state) {
   return list;
 }
 
-// Installed sources that are to stand alone again: gone, skipped or now loaded on demand.
+// What the user's and the managed settings leave out, Cheaper's own entries aside.
+function leftOutLists(x, m) {
+  const s = (m && m.settings) || {};
+  return require('./rule_compact').exclusionsOf(x.p, x.o, [...(s.paths || []), ...(s.pending || [])]);
+}
+
+// Installed sources that are to stand alone again: gone, skipped, or no longer a file a copy can stand in for (loaded
+// on demand, an import, too large, left out by a setting or with its copy left out).
 function leaving(x, state) {
   const m = manifestOf(x.p);
   const skipped = new Set(state.skip);
-  const onDemand = (f) => {
-    const { refusal } = require('./rule_compact');
-    return /paths:/.test(refusal(x.p, f, { excludes: [] }) || '');
-  };
-  const { folderBroken } = require('./rule_compact');
+  const lists = leftOutLists(x, m);
+  const { refusal, folderBroken } = require('./rule_compact');
+  const unfit = (s) => (s.folder ? guard.sourceRefusal(x.p.home, s.path, false) : refusal(x.p, s.path, lists));
   return Object.values((m && m.sources) || {})
-    .filter((s) => skipped.has(s.path) || !fs.existsSync(s.path) || onDemand(s.path) || folderBroken(x.p, s))
+    .filter((s) => skipped.has(s.path) || !fs.existsSync(s.path) || folderBroken(x.p, s) || unfit(s))
     .map((s) => s.path);
 }
 
@@ -244,8 +245,7 @@ async function install(x, dir, run) {
 const callEnv = (x, run) => (run.hand ? x.p.env : writer.ownLoginEnv(x.p.env));
 const otherAccount = (x) => writer.otherAccount({
   env: x.p.env, configDir: x.p.claudeDir, cheaperDir: x.p.cheaperDir,
-  managedFile: x.o.managedFile || (x.p.platform === 'darwin'
-    ? '/Library/Application Support/ClaudeCode/managed-settings.json' : '/etc/claude-code/managed-settings.json'),
+  managedFile: require('./rule_compact').managedFileOf(x.p, x.o),
 });
 
 async function compactOne(x, src, run) {

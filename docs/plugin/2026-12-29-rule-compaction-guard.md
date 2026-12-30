@@ -70,3 +70,17 @@ The managed settings file and the project's `.claude/settings.json` and `setting
 Known limit: a parent folder's settings and, from a linked worktree, the main checkout's are not read, because which
 of them Claude Code merges was not verified. A rule left out only there loads as its copy with no line to the model:
 more text than the project asked for, none lost.
+
+## A setting that leaves out only the copy (max review M1, 2026-12-30)
+
+Cheaper's own entry leaves the original out on purpose. A second pattern that covers the copy's path and not the
+original's (for example one over `<config>/rules/` when the source is the user `CLAUDE.md`) would leave that rule out
+altogether. Three places now see it:
+
+- install refuses such a source (`refusal` of `rule_compact.js`, user and managed entries);
+- the look takes an installed one back (`leaving` of `rule_watch.js`);
+- the guard reads the managed, project and user settings (not Cheaper's own entries) and names the originals under
+  "read these files now". This is the only one that sees a project's settings.
+
+The guard's line reaches the model, it does not load the file. Tests: `rule_guard.test.js`,
+`rule_compact_install.test.js`, `rule_watch.test.js`.

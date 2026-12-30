@@ -174,7 +174,14 @@ function refusal(p, file, ctx) {
   if (NEVER[kind]) return NEVER[kind];
   const alone = sourceRefusal(p.home, file, kind === 'rule');
   if (alone) return alone;
-  if (ctx.excludes.some((x) => x === file || globRe(x).test(file))) return 'already excluded by your user settings';
+  const hits = (f) => (x) => x === f || globRe(x).test(f);
+  if (ctx.excludes.some(hits(file))) return 'already excluded by your user settings';
+  const managed = ctx.managed || [];
+  if (managed.some(hits(file))) return 'already excluded by the managed settings';
+  // A pattern that leaves out the copy and not the original would leave the rule out altogether (FR-016).
+  if (kind !== 'folder' && [...ctx.excludes, ...managed].some(hits(placeOf(p, placeKey(p, file))))) {
+    return 'an exclusion would leave out its copy';
+  }
   return kind === 'folder' ? folderRefusal(p, file, ctx) : null;
 }
 
@@ -190,11 +197,16 @@ function manifestOf(p) {
   return { sources: d.sources && typeof d.sources === 'object' ? d.sources : {}, paths: [...(s.paths || []), ...(s.pending || [])] };
 }
 
-function userExcludes(p, ours) {
-  const r = readJson(path.join(p.claudeDir, 'settings.json'));
+const excludeList = (file) => {
+  const r = readJson(file);
   const list = r.exists && r.ok && r.data ? r.data.claudeMdExcludes : null;
-  return (Array.isArray(list) ? list : []).filter((x) => typeof x === 'string' && !ours.includes(x));
-}
+  return (Array.isArray(list) ? list : []).filter((x) => typeof x === 'string');
+};
+const userExcludes = (p, ours) => excludeList(path.join(p.claudeDir, 'settings.json')).filter((x) => !ours.includes(x));
+const managedFileOf = (p, o) => o.managedFile || (p.platform === 'darwin'
+  ? '/Library/Application Support/ClaudeCode/managed-settings.json' : '/etc/claude-code/managed-settings.json');
+// The two lists that leave a source out: the user's own entries (`ours` are Cheaper's) and the managed ones.
+const exclusionsOf = (p, o, ours) => ({ excludes: userExcludes(p, ours), managed: excludeList(managedFileOf(p, o)) });
 
 const placeOf = (p, key) => path.join(p.claudeDir, 'rules', PLACES, ...`${key}.md`.split('/'));
 const placesOf = (p, sources) => new Map(Object.entries(sources).filter(([, s]) => s)
@@ -218,7 +230,7 @@ function status(opts) {
   const loaded = loadedFiles(p, o.now || Date.now());
   const manifest = manifestOf(p);
   const ctx = {
-    excludes: userExcludes(p, manifest.paths), record: manifest, places: placesOf(p, manifest.sources), folderSwap: folderSwapOf(o),
+    ...exclusionsOf(p, o, manifest.paths), record: manifest, places: placesOf(p, manifest.sources), folderSwap: folderSwapOf(o),
   };
   const files = (loaded ? loaded.files : diskFiles(p)).map((f) => {
     const reason = refusal(p, f.path, ctx);
@@ -477,8 +489,7 @@ function setupRefusal(p, m, o) {
   for (const d of [p.claudeDir, path.dirname(at.places), at.places, at.root]) if (isLink(d)) return `${d} is a symlink`;
   const why = require('./rule_diet').unreadableReason(at.settings, HOOK_LIST);
   if (why) return why;
-  const managed = o.managedFile || (p.platform === 'darwin'
-    ? '/Library/Application Support/ClaudeCode/managed-settings.json' : '/etc/claude-code/managed-settings.json');
+  const managed = managedFileOf(p, o);
   for (const f of [at.settings, managed]) {
     const d = readJson(f).data || {};
     if (d.disableAllHooks === true || (f === managed && d.allowManagedHooksOnly === true)) return `hooks are switched off in ${f}`;
@@ -497,8 +508,7 @@ function installRefusal(p, m, item, o) {
   const foreign = foreignPlace(p, new Set([note(p), ...keys.map((k) => placeOf(p, k))]));
   if (foreign) return `${foreign} is not a file of Cheaper's`;
   if (item.folder) {
-    const excluded = userExcludes(p, m ? ours(m) : []);
-    const taken = refusal(p, item.path, { excludes: excluded, record: m, folderSwap: folderSwapOf(o) });
+    const taken = refusal(p, item.path, { ...exclusionsOf(p, o, m ? ours(m) : []), record: m, folderSwap: folderSwapOf(o) });
     if (taken) return `${item.path}: ${taken}`;
   }
   return null;
@@ -943,7 +953,7 @@ async function install(dir, opts) {
     m = null;
   }
   const item = workItem(p, path.resolve(dir), {
-    excludes: userExcludes(p, m && !m.bad ? ours(m) : []), record: m && !m.bad ? m : null, folderSwap: folderSwapOf(o),
+    ...exclusionsOf(p, o, m && !m.bad ? ours(m) : []), record: m && !m.bad ? m : null, folderSwap: folderSwapOf(o),
   });
   if (item.reason) return fail(item.reason);
   const why = installRefusal(p, m, item, o);
@@ -1101,4 +1111,4 @@ function run(argv, opts) {
   process.exitCode = 1;
 }
 
-module.exports = { run, preflight, status, compare, refusal, loadedFiles, install, off, settle, selfCheck, restore: restoreAll, drop, folderBroken, renderStatus };
+module.exports = { exclusionsOf, managedFileOf, run, preflight, status, compare, refusal, loadedFiles, install, off, settle, selfCheck, restore: restoreAll, drop, folderBroken, renderStatus };

@@ -398,3 +398,15 @@ test('Cheaper\'s own gateway and the provider address do not stop the run, and n
   put(other.settings, '{"env":{"ANTHROPIC_BASE_URL":"https://api.anthropic.com/"}}');
   assert.strictEqual((await sync(other)).built.length, 2);
 });
+
+test('a setting that comes to leave out a copy takes that source back at the next look (FR-016)', async () => {
+  const w = world(['billing-steps', 'tone-notes']);
+  await sync(w);
+  const settings = JSON.parse(read(w.settings));
+  settings.claudeMdExcludes.push(`${path.join(w.claude, 'rules', 'cheaper-compact')}/**/billing-steps.md`);
+  put(w.settings, JSON.stringify(settings));
+  later(w, 2 * HOUR);
+  await sync(w);
+  assert.deepStrictEqual(w.installed(), ['rules/tone-notes']);
+  assert.ok(!JSON.parse(read(w.settings)).claudeMdExcludes.includes(w.files['billing-steps']), 'the original loads again');
+});
