@@ -10,6 +10,12 @@ that to the agent `cheaper-script-runner` (the alias `haiku`, low effort, tools 
 commands and answers `PASS`, `FAIL`, `NOT RUN` or `UNKNOWN` with the exit code, counts, failing names, first error lines
 and the log path. The session's own model finds and fixes failures.
 
+The helper starts each command in the background of Claude Code's shell tool and adds nothing to it. The tool writes the
+whole output to a log outside the repository and ends it with the command's own exit code (`[exited with code 1]`, or
+`[killed]` for a run that was stopped). The other ways lose something: behind a pipe (`... | tail`) the code is gone, a
+failing run that is called directly comes back without the end of a long output, and a redirect needs a permission that
+the command alone does not. A log with neither an exit code nor the run's own final summary is answered with `UNKNOWN`.
+
 | Piece | File |
 |---|---|
 | Instruction text, switch reader, standalone hook | `cli/assets/plugin/hooks/script_rule.js` |
@@ -30,6 +36,10 @@ measured.
 - The instruction is given at each session start, or at the next prompt when the switch was turned on in a running
   session. It is at most 800 characters.
 - Switched off, a session that holds it gets one withdrawal line at its next prompt, also after a resume or a compaction.
+- A session that got the withdrawal and is resumed with the switch on again gets the instruction at its next prompt, not
+  at the start: at a resume Claude Code leaves out a start text that the conversation already holds.
+- An agent that a session starts gets nothing. Claude Code runs the start hook inside an agent when the agent's context is
+  compacted; that event carries an `agent_id` and is ignored.
 - It is given only after the record of it was written; without a session id or a writable state folder it is not given.
 - A plain install copies the shared file to `~/.cheaper/script_rule.js`, wires it at session start and prompt, and stays
   silent while the plugin is enabled in Claude Code's user settings, or while the agent file is missing. Its state is
@@ -42,23 +52,31 @@ measured.
 
 - Claude Code only. The model can ignore the instruction. No saving is measured and none is shown.
 - It covers the main session, not work already given to another agent.
-- A session forked after the switch was turned off has a new id, so no withdrawal can be matched to it.
+- A fork has a new session id and no record. Forked after the switch was turned off, it gets no withdrawal. Forked from a
+  session that was withdrawn from, with the switch on again, it does not get the instruction back.
 - A plugin switched on or off for one project only is not seen by the standalone hook: that project can get two lines or
   none.
 - Two sessions writing the state at once can lose one entry, and a 51st session drops the oldest: one repeated
   instruction, or no withdrawal for that session.
 - `omitClaudeMd` needs Claude Code 2.1.271 or later. On Bedrock, Google Cloud and Foundry `haiku` is Haiku 4.5.
+- The shell tool stops a background run at its longest time limit, two hours in Claude Code 2.1.346
+  (`BASH_MAX_TIMEOUT_MS`). The answer is then `UNKNOWN`. The log's last line was seen in that version; older versions
+  were not tested, and the helper also accepts the tool's own notice that a command ended.
+- With background tasks switched off in Claude Code (`CLAUDE_CODE_DISABLE_BACKGROUND_TASKS`) the helper calls the command
+  directly. The exit code stays right; of a long failing output it sees only parts of the first 30,000 characters, and
+  says that it read only a part.
 - With `node` not on the path of Claude Code's hooks, the two plain-install commands fail without stopping anything.
+- The plugin and a plain install keep separate records. A session that was told by one and is served by the other later
+  (plugin added, removed, switched on or off meanwhile) gets no withdrawal, or a second line with the other agent name.
+- "Cheapest tier" is Claude Code's alias `haiku`. Its own settings for the Haiku model or for all subagents, and the
+  gateway's option to upgrade requests, can point the helper at another model.
+- Hook and Features list each read their own process's variables. `CHEAPER_SCRIPT_RUNNER` or `CHEAPER_LAYERS_DISABLE` set
+  for only one of the two makes them differ; a choice stored on the Features tab reaches both.
 
 ## Rollback
 
 Switch `script_runner` off (at once), or `cheaper install` of the earlier version and `cheaper gateway restart`. No data
 changes.
-
-## Results
-
-Not run yet. Tests (spec task T006), the check that the decide path is untouched (T007), the live proof (T008), the
-install (T009), the desktop app (T010) and the npm release (T011, needs the owner) are open.
 
 ## Results (2026-12-30), at `c273741d`
 
@@ -75,9 +93,9 @@ install (T009), the desktop app (T010) and the npm release (T011, needs the owne
   on through `PUT /api/v1/features/script_runner` and read back as `on`, source `override`. To undo: turn it off in the
   Features tab. The installed hook gave the line once at session start and not at the next prompt, and a running
   session then received it at its next prompt.
-- **Not done or not verified:** screenshots of the row; a live hand-off with its tier and start-up tokens (T008);
-  the desktop app (T010); npm publish (T011, waits on the owner: no npm login or `NPM_TOKEN`); the max, Fable and
-  Warrior reviews (weekly usage limit at 99%).
+- **Not done or not verified at that commit** (see the later sections for what followed): screenshots of the row; a live
+  hand-off with its tier and start-up tokens (T008); the desktop app (T010); npm publish (T011, waits on the owner: no
+  npm login or `NPM_TOKEN`); the max, Fable and Warrior reviews.
 
 ### Follow-up: the CLI's profile fixture (2026-12-30)
 
@@ -109,3 +127,38 @@ features against 361) and nothing compared the two files. The copy is now the ga
   reason. SC-005 rests on the install tests, not on a live session.
 - **Seen on the way, older than this feature:** the Features tab's count sentence says 351 features while the list holds
   361. It counts the attribution rows, which leave out the ten client-side features, `script_runner` among them.
+
+## Max review of the build (2026-12-30), plugin 0.5.32
+
+Findings, what was fixed and what was not:
+[`reviews/max-checklist.md`](../../specs/016-script-runs-cheapest/reviews/max-checklist.md). Changed: how the helper runs
+a command and waits for it, the answer for a run that was cut short, the instruction after off, on again and a resume,
+and no instruction for an agent of the session. The tests added with it, and the planted faults for them
+(`reviews/mutations.js`), had not been run when this was written.
+
+Seen with the real `claude` program (2.1.346, headless, temporary home) and a stand-in model on localhost that answers
+fixed text. This shows what reaches the model and what the shell tool gives back, not what a model would choose.
+
+| In one session | Before | Now |
+|---|---|---|
+| on, off, on again, with a resume before each change | after the last resume the model has the withdrawal and no instruction; the record says told | the instruction comes back once, at the prompt |
+| off; the switch goes on while an agent of the session works; the agent is compacted; next prompt | the agent has the instruction, the session never gets it | the agent has nothing, the session gets it at that prompt |
+| on, off, on, off, on, on without a restart | not run | each change arrives once, at the next prompt (SC-004) |
+| on, compacted, off, compacted, off, on | not run | the instruction again after the compaction, one withdrawal, nothing, nothing, the instruction |
+| plain install: on, off, on, on, off, with a resume before each | not run | the same as the plugin, one line per change |
+
+| How the helper calls a command that exits 3 (only that command allowed, 200 KB of output) | What comes back |
+|---|---|
+| `... \| tail -5` | the last lines, no exit code |
+| directly | the exit code and parts of the first 30,000 characters; not the failure, not the summary, no file |
+| with `> <log>` or `; echo "exit $?"` | a question for permission; refused where nobody can answer |
+| in the background, nothing added | the whole output in a file outside the repository, last line `[exited with code 3]` |
+
+One live run with these steps handed to the installed helper as rules (Haiku; a made-up suite of 150 seconds and 1,500
+cases, three planted failures; the wait ran from a script file with the same line): FAIL, exit 1, right counts, 3 of 3
+names, three tool calls, and `git status --porcelain` empty afterwards. The sentences for a shell tool without the
+background option and for the tool's own notice were added after that run.
+
+**Not verified:** the same in the desktop app and in an interactive terminal, apart from that live run; the helper with
+the new text as its own file; a session that chooses to hand off. An installed copy, the owner's Mac included, changes
+only with the next `cheaper install`.

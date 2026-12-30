@@ -68,7 +68,9 @@ const PLAIN = S.rule(S.AGENT_NAME);
 
 test('default parts into an empty home give the agent, the file and one entry per event; again changes nothing', (t) => {
   const s = sandbox(t);
-  s.install(['agents', 'hook']);
+  const parts = s.out("require('./src/install').DEFAULT_KEYS").filter((key) => ['agents', 'hook'].includes(key));
+  assert.deepEqual(parts, ['agents', 'hook'], 'both are default parts');
+  s.install(parts);
   assert.ok(fs.existsSync(s.files.agent));
   assert.equal(fs.readFileSync(s.files.hook, 'utf8'), fs.readFileSync(path.join(PLUGIN, 'hooks', 'script_rule.js'), 'utf8'));
   for (const evt of ['SessionStart', 'UserPromptSubmit']) {

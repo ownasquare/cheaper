@@ -4,13 +4,16 @@
 - **Model and effort**: Claude Opus 5.6, max.
 - **Reviewer**: an independent `spec-author-max` agent. It did not write the spec or the code.
 - **Reviewed commit**: `79ab9aca` (`origin/dev` when the review started, 2026-12-30), read again after merging
-  `400c09ba`. Between the two, of the files below only `thrift.js` and `features.py` changed, for spec 014.
+  `400c09ba`. Between the two, of the files below only `thrift.js` and `features.py` changed, for spec 014. The fixes
+  were made on `7f70d19f`.
 - **Order**: this file was written before any spec or code file was read. A resumed review starts at
   the first unticked line, and redoes a ticked one only if that item changed.
 - **How it was saved**: all of the reading was done before the first tick, so the ticks and findings were committed by
   section and not line by line.
 - **Not run here**: test suites. The parent routes every run to a test-runner session. Small read-only
-  probes of one function with a temporary home are marked `probe`.
+  probes of one function with a temporary home are marked `probe`. "Seen with the real client" means the `claude`
+  program with a temporary home and a stand-in model on localhost that answers fixed text: it shows what reaches the
+  model, and nothing about what a model would choose.
 - **Already known, not reported again**: the CLI profile fixture drift (fixed in `53ca84f9`), the
   `rule_guard.test.js` failure (fixed on `dev` by `48a2c993`).
 - **With the parent, not judged here**: `tests/e2e/features-tab.spec.js`, the live run T008, the
@@ -41,11 +44,11 @@ in a real but narrower case; P3 a test or doc gap; P4 wording.
 ## Source, writer and reader of each contract
 
 - [x] S1 `cli/assets/plugin/hooks/script_rule.js` (the rule's text, conditions and output)
-  - Text, switch order, table of events, state and failure path as FR-004, FR-007, FR-008, FR-008a and FR-012, except M4.
+  - Text, switch order, table of events, state and failure path as FR-004, FR-007, FR-008, FR-008a and FR-012, except M4 and M14.
 - [x] S2 `cli/assets/plugin/hooks/thrift.js` (who calls it, when, what it reads; read only)
   - Lines 125-141, 1067-1072 and 1137-1140 do what plan section 2 says. When the session token cap blocks a prompt, the
     record is written before the script step, so a withdrawal is not lost: it comes at the next prompt that passes.
-    Nothing to change here: M4 is fixed in the shared file.
+    Nothing to change here: M4 and M14 are fixed in the shared file.
 - [x] S3 `cli/assets/plugin/agents/cheaper-script-runner.md` (front matter, model, effort, tools)
   - Front matter as FR-001 and FR-003. The body lacks M1, M2 and M3.
 - [x] S4 `cli/assets/gateway/app/features.py` (the switch and its default per plan and profile; read only)
@@ -110,49 +113,71 @@ in a real but narrower case; P3 a test or doc gap; P4 wording.
 
 ## Findings
 
-Line numbers are those of `400c09ba`. "To fix" means in this review.
+Line numbers are those of `400c09ba`. "Fixed" means in this review, in plugin 0.5.32 where a plugin file changed. Each
+fixed finding has a test and a planted fault of the same number in [mutations.js](mutations.js), except the documents
+(M9, M10).
 
-- **M1 (P2), to fix.** `cli/assets/plugin/agents/cheaper-script-runner.md:16-19`: nothing says that the exit code must be
-  the command's own. **Failure:** the helper runs `npm run build 2>&1 | tail -40`, or trusts the notice of a shell call
-  that went to the background. Both say 0 for a run that failed. If the error stands far above the part it read, it
-  answers PASS: the first risk in the spec's table.
-  - Probe: a script that exits 7 shows `exit 0` behind a pipe, in bash, zsh and sh.
-  - One live run by this reviewer with the text as built, on a made-up suite of 225 seconds with three planted failures:
-    the shell's completion notice said exit code 0 and the suite had exited 1. The helper answered FAIL, exit 1, with all
-    three names, because it had printed the suite's code by its own choice. No wrong answer was seen in four live runs.
-- **M2 (P2), to fix.** Same file, lines 18-20: a log of a run that was cut short looks like the log of a finished one.
-  **Failure:** the first group prints "400 passed, 0 failed", then the run is stopped. Claude Code's documentation says
-  that a background command of a foreground helper stops when the helper ends, and that unattended sessions put a time
-  limit on background commands. The helper has answered UNKNOWN, "still running"; the session later hands over the log, as
-  the spec's edge case says; the next helper finds passes, no failure and no sign that the run did not end, and answers
-  PASS.
-- **M3 (P3), to fix.** Same file, lines 16-17: not said where the log goes. **Failure:** a log inside the repository
+- **M1 (P2), fixed.** `cli/assets/plugin/agents/cheaper-script-runner.md:16-19`: long output goes "to a log file", and
+  nothing says whose exit code counts. Every way that is open to the helper loses something. Seen with the real client's
+  shell tool, default permission mode, only `node suite.js` allowed, 200 KB of output, exit 3:
+  - `... | tail -5`: the last lines as a normal result, no exit code. **Failure:** `npm run build 2>&1 | tail -40` fails,
+    the error stands above the part that was read, the answer is PASS: the first risk in the spec's table.
+  - Called directly: the exit code and parts of the first 30,000 characters. **Failure:** the failing names and the
+    summary near the end are not there, and no file is named.
+  - `> <log> 2>&1`, inside or outside the repository, and `; echo "exit $?"`: a question for permission. **Failure:** a
+    user who allowed `npm test` is asked at every hand-over, and where nobody can answer the run is refused.
+  - The background option with nothing added: the whole output in a file outside the repository, last line
+    `[exited with code 3]`, no question. That is the fix, with a wait for that line; the wait was allowed in a helper
+    that runs in the foreground and in one that runs in the background.
+  - With background tasks switched off in Claude Code the shell tool has no such option, and naming it is an error. The
+    text then says to call the command directly: the code is right, a long failing output is cut, and the helper says so.
+  - Two live runs by this reviewer, Haiku. With the text as built, a suite of 225 seconds with three planted failures:
+    FAIL, exit 1, all three names, because the helper printed the code by its own choice; the shell's completion notice
+    said 0. With the new steps handed over as rules, a suite of 150 seconds and 1,500 cases, three planted failures: FAIL,
+    exit 1, right counts, all three names, three tool calls. Its wait ran from a script file with the same line, and the
+    sentences for a missing option and for the tool's own notice came later. No wrong answer was seen in five live runs.
+- **M2 (P2), fixed.** Same file, lines 18-20: a log of a run that was cut short looks like the log of a finished one, and
+  "still running" is not always true. **Failure:** the first group prints "400 passed, 0 failed", then the run is
+  stopped; the session later hands over the log, as the spec's edge case says; the next helper finds passes, no failure
+  and no sign that the run did not end, and answers PASS.
+  - Seen with the real client: a helper that was started in the foreground is told that its answer stops the run, and the
+    log then ended with `[killed]`; so did the log of a run that reached the tool's time limit. A helper in the
+    background is called again when the run ends, and the session is told that the first answer may be interim.
+  - Fix: no answer before the end; UNKNOWN for a log that ends with `[killed]` or has neither an exit code nor a final
+    summary; PASS only for a run that reached its end.
+- **M3 (P3), fixed.** Same file, lines 16-17: not said where the log goes. **Failure:** a log inside the repository
   changes `git status --porcelain` (SC-002, story 1.2) and can be committed. In four live runs it went outside. The
   parent had listed this as open in `blind-spots.md`.
-- **M4 (P3), to fix.** `cli/assets/plugin/hooks/script_rule.js:61`, `step()`: a start event inside a helper agent is
+  - Fix: the shell tool's own log, which is outside the repository. The helper writes no file itself.
+- **M4 (P3), fixed.** `cli/assets/plugin/hooks/script_rule.js:61`, `step()`: a start event inside a helper agent was
   treated as one of the session. The high reviewer and this one, both such agents, were given the line when their context
   was compacted, although the spec, the row and the doc say main session only. **Failure:** the switch is turned on in a
   running session, an agent of that session is compacted before the next prompt, the session counts as told and never
   gets the line. Also, an agent has no prompt event, so what it was given can never be withdrawn (FR-008a).
-  - Probe on the standalone hook: agent start gives the instruction, the session's next prompt gives nothing.
-  - That the event carries the session's own id is inferred: the line came, so its record was written, and no state file
-    has the agent's id. `agent_id` in such an event is in Claude Code's list of common fields and was not observed.
-- **M5 (P3), to fix.** `cli/test/script_rule.test.js:198-199`: "a home that cannot be written gives nothing" makes
+  - Seen with the real client (Claude Code 2.1.346, headless, stand-in model): the start event after a compaction inside
+    an agent has `source: compact`, an `agent_id`, an `agent_type` and the session's own id. With the plugin as built the
+    agent's next request held the line, the session's next request did not, and the record said told.
+  - Fix: an event with an `agent_id` gives nothing and leaves the record. `agent_type` alone is not enough: a session
+    started as an agent has one too (Claude Code's documentation).
+- **M5 (P3), fixed.** `cli/test/script_rule.test.js:198-199`: "a home that cannot be written gives nothing" makes
   `~/.cheaper` a file. The features file then cannot be read either, so the switch is off and nothing is given for that
   reason. **Failure:** remove the check that the record was written (`script_rule.js:130`) and the test stays green
   (probe: both versions give nothing; with the switch on by its variable the version without the check gives the line).
-- **M6 (P3), to fix.** FR-008a has two halves without a test: the withdrawal that is given although its record cannot be
+- **M6 (P3), fixed.** FR-008a has two halves without a test: the withdrawal that is given although its record cannot be
   written (neither hook), and the plugin's prompt that must not give the instruction then (`thrift.js:1140`;
   `script_rule_hook.test.js:98` looks at starts only). **Failure:** a change that drops either stays green.
-- **M7 (P3), to fix.** FR-009, byte for byte the same output with the switch off, is compared for starts only
+- **M7 (P3), fixed.** FR-009, byte for byte the same output with the switch off, is compared for starts only
   (`script_rule_hook.test.js:127`). **Failure:** a stray separator at the first prompt or at the reminder goes unseen.
-- **M8 (P3), to fix.** No test holds that `agents` and `hook` are default parts: the test called "default parts" names
+- **M8 (P3), fixed.** No test holds that `agents` and `hook` are default parts: the test called "default parts" names
   them itself (`script_rule_install.test.js:71`). **Failure:** take one out of `DEFAULT_KEYS` and a plain install has no
   script runner, with all tests green.
-- **M9 (P3), partly to fix.** The records: all boxes of `tasks.md` are open although T001 to T007 landed; no red run and
+- **M9 (P3), partly fixed.** The records: all boxes of `tasks.md` are open although T001 to T007 landed; no red run and
   no planted fault is recorded, which the definition of done asks for; the feature doc says "Not run yet" above its
   results. T009 names `tests/e2e/acceptance` as its test, which checks nothing about agents or hooks.
-- **M10 (P4), to fix.** The feature doc's Limits lack three cases.
+  - Fixed: the feature doc, and a script for the planted faults of T001, T002 and T004. T005's three faults were checked
+    by a probe in memory: with the id taken out of the hook-read switches 3 of 26 cases are wrong, and the tests name the
+    exception entry and `CLIENT_SIDE` literally. Left to the coordinating thread: the boxes, and the record of the run.
+- **M10 (P4), fixed.** The feature doc's Limits lack three cases.
   - A session that one hook told and the other serves later (plugin added, removed, switched on or off meanwhile) gets
     no withdrawal, or a second line with the other name.
   - "Cheapest tier" is Claude Code's alias: its own variables for the Haiku model or for all subagents, and the
@@ -164,6 +189,15 @@ Line numbers are those of `400c09ba`. "To fix" means in this review.
   the next `cheaper install` or `uninstall`. Fix: filter `e.hooks`, and drop the entry only when none is left.
 - **M12 (P4), not fixed.** `cli/assets/plugin/skills/adaptive-model-router/SKILL.md:156` says "Three ready-made agents
   ship in `agents/`"; since 016 there are four. Fix: "Three ready-made routing agents", with the next plugin version.
-- **M13 (P4), to fix.** FR-015 asks that the plugin's description names the helper, the default and the switch. The tests
+- **M13 (P4), fixed.** FR-015 asks that the plugin's description names the helper, the default and the switch. The tests
   only check that it matches no forbidden pattern. **Failure:** the sentence is dropped in a later rewording and nobody
   is told that an agent runs by default; all tests stay green.
+- **M14 (P2), fixed; reported by the coordinating thread, repeated here.** `script_rule.js:64`, `step()`: a session that
+  got the withdrawal and is resumed with the switch on again was given the instruction at the start. Claude Code leaves
+  out a start text that the resumed conversation already holds, the record said told, and no later prompt gave it.
+  **Failure:** off, on again, resume: the switch shows on and the session stays withdrawn for good.
+  - Seen with the real client, over two rounds of off and on: request `... OFF, question` with the record at told.
+  - What is left out is only a text that is the same as an earlier one, and only at a resume: a different start text
+    arrives, the same text after a compaction arrives, and the same line at a prompt arrives every time.
+  - Fix: with such a record a resume gives nothing and the next prompt gives the line. Seen with the real client over the
+    same two rounds: it arrives once each time and is not repeated.

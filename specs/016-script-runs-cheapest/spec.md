@@ -1,6 +1,6 @@
 # Feature Specification: Script runs on the cheapest model
 
-**Feature**: `016-script-runs-cheapest` | **Created**: 2026-12-29 | **Status**: Reviewed at high effort 2026-12-30, ready to build
+**Feature**: `016-script-runs-cheapest` | **Created**: 2026-12-29 | **Status**: Built (T001 to T007); reviewed at high and at max effort 2026-12-30
 **Input**: owner, 2026-12-29 (quoted under Why). Numbers and sources: [research.md](research.md).
 
 ## Who, what, when, where, how, why
@@ -13,7 +13,7 @@
 - **Why.** The owner's words: "if a script is being called or a readback on a script is being done by AI, that is using the cheapest possible model", not the chat's active model; "a new feature in cheaper and turned on by default"; "a toggle option, just like all the other feature toggles"; "in Claude, we already have a rule in place that allows for us to use Haiku 4.5, to be able to run the script and get readback". Test scripts and pass or fail readback are included. Script output read in the session is written to its cache at the session model's price and read again on every later turn; a helper pays that once at the cheapest price.
 
 **In scope**: the agent, the instruction, the switch, both install paths (plugin and plain `cheaper install`), docs, release steps.
-**Out of scope**: changing the model of a request in the gateway; Codex, Cursor, Grok, Gemini and API-only users (see "Support per harness"); a saving figure; plan gating (`tier=None`); any hook at a tool call; scripts that a helper agent of the session runs as part of its own task (an agent starts with a fresh context, and the start text is given to sessions).
+**Out of scope**: changing the model of a request in the gateway; Codex, Cursor, Grok, Gemini and API-only users (see "Support per harness"); a saving figure; plan gating (`tier=None`); any hook at a tool call; scripts that a helper agent of the session runs as part of its own task (the instruction is for the session, FR-008).
 **Must not be touched**: `app.py`, `router.py`, `model_switch.py`; the rest of `context/router-policy.md`; the user's own agents and rules.
 
 ## Current state (read on `origin/dev`, 2026-12-29)
@@ -64,11 +64,11 @@
 - The user's own instructions name another agent for this work: that one is used, not both.
 - The helper is refused a permission: it stops and says which command was refused. It does not try another way.
 - The command never ends (a server, a watcher): not handed over; the helper has no way to keep it.
-- The command runs longer than one shell call of the helper may take: the helper sends its output to a log and waits for the exit code. If it cannot wait to the end, it answers `UNKNOWN`, "still running", with the log path. Reading that log later is a new hand-over.
+- The command runs longer than one shell call of the helper may take: it goes on in the background and the helper repeats its wait. If it cannot wait to the end, it answers `UNKNOWN`, "had not ended", with the log path; a helper that the session started in the foreground stops the run with that answer. Reading the log later is a new hand-over. If the run was cut short, its log ends with `[killed]` or has neither an exit code nor a final summary, and the answer is `UNKNOWN` again, not `PASS`.
 - The helper does not see the user's instruction files (FR-001). A rule the command must follow has to be in the hand-over, and the instruction says so.
 - The state cannot be written, or the event has no session id: no instruction is given, because it could not be withdrawn (FR-008). The rest of the hook output is unchanged.
 - `node` is not on the path that Claude Code gives its hooks: after a plain install the two new commands fail without stopping anything, and the policy still arrives. The plugin and rule compaction already have the same need.
-- A session forked after the switch was turned off: it has a new id, so no withdrawal can be matched to it. Known limit, named in the feature doc.
+- A session is forked: the fork has a new id and no record. Forked after the switch was turned off, it gets no withdrawal. Forked from a session that was withdrawn from, with the switch on again, it does not get the instruction back, because Claude Code leaves out the repeated start text there too. Known limits, named in the feature doc.
 - The log is larger than the helper can read: it reads the end and searches for error lines, and says it read only a part.
 - The result cannot be read or the command never ran: it answers `NOT RUN` or `UNKNOWN`, never PASS.
 - The features file is damaged: the switch reads off, as for the other switches.
@@ -80,7 +80,7 @@
 
 - **FR-001** Cheaper MUST ship the Claude Code agent `cheaper-script-runner`: `model: haiku`, `effort: low`, `tools: Bash, Read`, `omitClaudeMd: true`.
 - **FR-001a** The instruction MUST name the agent as that install lists it: `adaptive-model-router:cheaper-script-runner` from the plugin (Claude Code puts the plugin's name before a plugin agent), `cheaper-script-runner` after a plain install. One text, with the name as its only variable part.
-- **FR-002** The agent's body MUST say: run exactly the given commands in the given folder; send long output to a log file and read what is needed; answer PASS, FAIL, NOT RUN or UNKNOWN per command with exit code, counts, failing names, the first error lines as printed and the log path; never diagnose, never edit a file, never retry in a loop, never report as passed something not read; for a run longer than one shell call, wait for its exit code or answer UNKNOWN with the log path.
+- **FR-002** The agent's body MUST say: run exactly the given commands in the given folder; start each one in the background of the shell tool with its longest time limit and add nothing to it, so that the whole output goes to a log outside the repository that ends with the command's own exit code, and nobody is asked for a permission that the command alone does not need; where the shell tool has no such option, call the command directly; wait for the end, also when it takes longer than one shell call, or answer UNKNOWN with the log path; read what is needed, and say so when only a part was read; answer PASS, FAIL, NOT RUN or UNKNOWN per command with exit code, counts, failing names, the first error lines as printed and the log path; PASS only for a run that reached its end with exit code 0 and no failure in its output; UNKNOWN for a log that has neither an exit code nor a final summary; never diagnose, never edit a file, never retry in a loop, never report as passed something not read.
 - **FR-003** The agent's description MUST NOT ask to be chosen by itself: it is used when Cheaper's script-runner line is in the session or the user asks. This is what makes "off" real while the file stays installed.
 - **FR-004** The instruction MUST be at most 800 characters and MUST say: hand over script runs and readback; give exact commands and folder; pass on any rule the run must follow; do not also run or read them; keep it here when the output is under about 8 KB, when already on the cheapest tier, when no agent can be started, when the command does not end by itself, or when the user's instructions name another agent for it; a failure comes back to this session to find and fix; nothing that already runs without a model is handed to one.
 - **FR-005** "Cheapest" MUST NOT be a versioned model id in plugin files. The agent uses the alias `haiku`; a test MUST tie it to the price catalog: `representative.anthropic.cheap` is of the haiku family, and no other Anthropic model that may be routed to has a lower input or output price.
@@ -89,7 +89,7 @@
 
 - **FR-006** The registry MUST hold `script_runner` (label "Script runs on the cheapest model", variable `CHEAPER_SCRIPT_RUNNER`, states off and on, default `on`, `tier=None`, live and wired, in `CLIENT_SIDE`). Its text MUST say Claude Code only, that it covers the main session and not work already given to another agent, that no saving is measured, and that the instruction can be ignored by the model.
 - **FR-007** The hook and the registry MUST show the same state (`on` or `off`) for every case, by the rule that `rule_compact` follows today: the kill switch `CHEAPER_LAYERS_DISABLE` means off; then a stored `on` or `off`; then the variable, where a blank one is no choice; then the Quality profile, which holds it off (only when its `members` is a plain object, as the registry reads it); then on. No file means the default. A damaged file (unreadable, another version, `overrides` missing or not a plain object, a stored word that is neither on nor off) means off unless the variable says otherwise.
-- **FR-008** While on, the instruction MUST be given once at each session start (startup, resume, clear, compact, fork), and once at the next prompt when the switch was turned on in a running session or the hook saw no start. Once off, a session that was given the instruction and not yet the withdrawal MUST get one withdrawal line of at most 160 characters at its next prompt, once, also when it was resumed or compacted in between. `startup` and `clear` forget an earlier hand-out, since their context is empty.
+- **FR-008** While on, the instruction MUST be given once at each session start (startup, resume, clear, compact, fork), and once at the next prompt when the switch was turned on in a running session or the hook saw no start. Once off, a session that was given the instruction and not yet the withdrawal MUST get one withdrawal line of at most 160 characters at its next prompt, once, also when it was resumed or compacted in between. `startup` and `clear` forget an earlier hand-out, since their context is empty. A session that holds a withdrawal and is resumed with the switch on again MUST get the instruction at its next prompt and not at the start, because Claude Code leaves out a start text that the resumed conversation already holds. An event inside an agent of the session (it carries an `agent_id`) gives nothing and changes no record.
 - **FR-008a** The instruction MUST be given only after the record of it was written. Without a session id or a writable state folder it is not given. The withdrawal is given even when its record cannot be written.
 - **FR-009** With the switch off from the start, the hook output MUST be byte-for-byte what it is without this feature.
 
@@ -170,7 +170,8 @@ Every task in [tasks.md](tasks.md) is ticked or listed as blocked with its owner
 |---|---|
 | Author's own analysis, 2026-12-29 | [analyze.md](analyze.md) |
 | High review, 2026-12-30, by a reviewer who did not write the spec (Claude Opus 5.6, high) | ran on `224eec41`, source read at `789c2a48` and `e823240b`; findings and fixes in [reviews/high-checklist.md](reviews/high-checklist.md). It read documents and source; it ran no test and no live session |
-| Max review after the first build, Fable review, Warrior pass | **not run**; they belong to the coordinating thread |
+| Max review after the first build, 2026-12-30, by a reviewer who wrote neither the spec nor the code (Claude Opus 5.6, max) | ran on `400c09ba`; findings and fixes in [reviews/max-checklist.md](reviews/max-checklist.md). It ran no test suite: when this was written, the tests it added and [reviews/mutations.js](reviews/mutations.js) had not been run |
+| Fable review, Warrior pass | **not run**; they belong to the coordinating thread |
 
 ## Not verified
 
@@ -179,8 +180,7 @@ Every task in [tasks.md](tasks.md) is ticked or listed as blocked with its owner
 - Behaviour on Bedrock, Google Cloud and Foundry. `haiku` is Haiku 4.5 there, which Claude Code's documentation does not list among the models with effort levels; what `effort: low` then does is not stated.
 - `omitClaudeMd` on Claude Code older than 2.1.271 (the documented first version; an unknown field is documented as ignored, so the helper would start large there).
 - Whether Bash and Read are in the smaller tool set that the documentation gives background agents, and how a permission question of the helper looks in practice (T008).
-- That a resumed session keeps its session id. The withdrawal after a resume rests on it; T008 tests it.
-- Start text inside an agent: the documentation has a separate start event for agents and does not say whether session-start hooks run there. The reviewer of 2026-12-30, itself such an agent, was given the plugin's start text after its context was compacted. The helper cannot act on the line then, since it has no tool to start an agent, but such an event could mark the session as told.
+- A resumed session keeps its session id, and the start hook runs inside an agent when that agent's context is compacted, with the session's id and an `agent_id`. Both were seen in Claude Code 2.1.346 without a window (headless); the desktop app, an interactive terminal and older versions were not tested. The withdrawal after a resume rests on the first, FR-008's last sentence on the second.
 - A plugin switched on or off for one project only: the standalone hook reads the user settings, so such a project can get two lines or none. Known limit.
 - A session whose requests go through the Cheaper gateway: T008 also makes one such run, or lists it as not run.
 - Whether another tool that reads Claude Code's settings file (Grok does) runs the plain-install hook and shows the instruction there.

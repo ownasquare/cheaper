@@ -49,6 +49,12 @@ test('the line names the agent as the plugin lists it', () => {
   assert.ok(LINE.includes('`adaptive-model-router:cheaper-script-runner`'));
 });
 
+test('the plugin\'s description says that a helper runs scripts by default and which switch stops it (FR-015)', () => {
+  const { description } = JSON.parse(fs.readFileSync(path.join(PLUGIN, '.claude-plugin', 'plugin.json'), 'utf8'));
+  assert.match(description, /By default a helper agent runs scripts/);
+  assert.match(description, /script_runner switch turns that off/);
+});
+
 test('default: the line comes once at the start and never at the next prompt', (t) => {
   sandbox(t);
   assert.equal(count(start('a'), LINE), 1);
@@ -95,6 +101,33 @@ test('told, off, then a resume or a compaction: the next prompt withdraws; after
   assert.equal(count(ask('c'), S.OFF_LINE), 0);
 });
 
+// Claude Code drops a start text that the resumed conversation already holds, so the line would not come back there.
+test('withdrawn, switched on again and resumed: the next prompt gives the line and not the start', (t) => {
+  sandbox(t);
+  start('r');
+  off();
+  assert.equal(count(ask('r'), S.OFF_LINE), 1);
+  on();
+  const resumed = start('r', 'resume');
+  assert.ok(resumed.includes('Adaptive Model Router'), 'non-vacuity: the policy is there');
+  assert.equal(count(resumed, LINE), 0);
+  assert.equal(count(ask('r'), LINE), 1);
+  assert.equal(count(ask('r'), LINE), 0);
+  assert.equal(count(start('r', 'resume'), LINE), 1, 'held: given as at every start');
+});
+
+test('a start inside an agent of the session gives the policy and no line, and the session is still told', (t) => {
+  sandbox(t);
+  off();
+  start('a');
+  on();
+  const inside = T.handle({ hook_event_name: 'SessionStart', session_id: 'a', source: 'compact', agent_id: 'x1',
+    agent_type: 'general-purpose' }, NOW);
+  assert.ok(inside.includes('Adaptive Model Router'), 'non-vacuity: the policy is there');
+  assert.equal(count(inside, '[Cheaper script runner]'), 0);
+  assert.equal(count(ask('a'), LINE), 1);
+});
+
 test('no state folder, one that cannot be written, and no session id give the policy and no line', (t) => {
   const root = sandbox(t);
   const policyOnly = (out) => {
@@ -106,8 +139,19 @@ test('no state folder, one that cannot be written, and no session id give the po
   fs.writeFileSync(path.join(root, 'a-file'), 'x');
   process.env.CHEAPER_HOOK_STATE = path.join(root, 'a-file', 'sub');
   policyOnly(start('a'));
+  policyOnly(ask('a')); // a first prompt gives the policy too, and the line only with a record
   process.env.CHEAPER_HOOK_STATE = path.join(root, 'state');
   policyOnly(T.handle({ hook_event_name: 'SessionStart', source: 'startup' }, NOW));
+});
+
+test('the withdrawal comes although its record cannot be written (FR-008a)', (t) => {
+  const root = sandbox(t);
+  start('w');
+  const file = path.join(root, 'state', 'session-w.json');
+  fs.mkdirSync(file + '.' + process.pid + '.tmp'); // the name of the hook's temporary file: no write, the old record stays
+  off();
+  for (let i = 0; i < 2; i++) assert.equal(count(ask('w'), S.OFF_LINE), 1, 'not recorded, so given again');
+  assert.equal(JSON.parse(fs.readFileSync(file, 'utf8')).scriptTold, true);
 });
 
 // The same hook, run from a copy of the plugin whose shared file is changed by `change`.
@@ -140,6 +184,21 @@ test('off from the start is byte for byte the hook without the feature; a missin
     assert.equal(broken(event(), state('broken')), gone, source);
     assert.notEqual(whole(event(), state('on')), gone, 'non-vacuity: on differs');
   }
+});
+
+test('off: every prompt is byte for byte the hook without the feature (FR-009)', (t) => {
+  const root = sandbox(t);
+  const whole = copyRun(root, 'whole', () => {});
+  const without = copyRun(root, 'without', (file) => fs.rmSync(file));
+  // A start, three prompts of which the second is due for the reminder, and a first prompt with no start before it.
+  const talk = (run, name, env) => [['SessionStart', 's'], ...Array(3).fill(['UserPromptSubmit', 's']), ['UserPromptSubmit', 'new']]
+    .map(([event, sid]) => run({ hook_event_name: event, session_id: sid, source: 'clear' },
+      { CHEAPER_HOOK_STATE: path.join(root, 'state-' + name), CHEAPER_POLICY_REFRESH: '2', ...env }));
+  const gone = talk(without, 'gone');
+  assert.deepEqual(gone.map((x) => (x.includes('Adaptive Model Router') ? 'policy' : x)),
+    ['policy', '', T.REMINDER + '\n', '', 'policy'], 'non-vacuity');
+  assert.deepEqual(talk(whole, 'off', { CHEAPER_SCRIPT_RUNNER: 'off' }), gone);
+  assert.notDeepEqual(talk(whole, 'on'), gone, 'non-vacuity: on differs');
 });
 
 test('a Quality profile without a choice gives nothing', (t) => {
