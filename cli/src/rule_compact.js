@@ -255,6 +255,7 @@ function status(opts) {
   ])];
   const notes = copilot.length
     ? [`Copilot CLI also reads .claude/CLAUDE.md, so with a copy there it would see both texts: ${copilot.join(', ')}`] : [];
+  if (p.platform === 'win32') notes.push('on Windows rule compaction only reports: nothing is built or loaded');
   const total = sum(files);
   const ratio = ratioOf(copies, source);
   return {
@@ -947,15 +948,31 @@ async function install(dir, opts) {
   if (item.reason) return fail(item.reason);
   const why = installRefusal(p, m, item, o);
   if (why) return fail(why);
+  // The self-check takes time. An uninstall meanwhile removes this folder, and the marker with it: then nothing is
+  // written back. It covers a work folder that stands outside ~/.cheaper too.
+  const at = layout(p);
+  const marker = path.join(at.root, `.installing-${process.pid}`);
+  fs.mkdirSync(at.root, { recursive: true, mode: 0o700 });
+  fs.writeFileSync(marker, '');
+  try {
+    return await checkedInstall(p, o, m, item, marker);
+  } finally {
+    fs.rmSync(marker, { force: true });
+    cleanRoot(p);
+  }
+}
+
+async function checkedInstall(p, o, m, item, marker) {
+  const fail = (reason, extra) => ({ ok: false, reason, ...extra });
   const check = await selfCheck(p, o, (m && m.checkedVersions) || []);
   if (check.result === 'failed') {
     const r = restore(p, o);
-    cleanRoot(p);
     return fail(`the self-check failed (${check.why}); ${m ? (r.ok ? 'the installed set was restored' : r.reason) : 'nothing was installed'}`, { selfCheck: 'failed' });
   }
   if (check.result !== 'passed') return fail(`the self-check is inconclusive (${check.why}); nothing new was installed, try again`, { selfCheck: 'inconclusive' });
   // The self-check took time: everything it was decided on is read again under the lock.
   return locked(p, () => {
+    if (!fs.existsSync(marker)) return fail('Cheaper was uninstalled meanwhile; nothing was installed');
     const now = readRecord(p);
     // The watch's install is not the user's choice and stores none; a stored `off` that came meanwhile ends it.
     const choose = o.choose !== false;

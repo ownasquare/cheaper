@@ -237,3 +237,70 @@ test('a stored off takes the installed set back at the next look (FR-002)', asyn
   assert.deepStrictEqual([w.installed(), fs.existsSync(w.place('billing-steps'))], [[], false]);
   assert.deepStrictEqual(JSON.parse(read(w.settings)), { theme: 'dark' });
 });
+
+// A `claude` that runs `body` first (JavaScript; `call` is true for a model call), then the stand-in.
+function wrapped(w, body) {
+  return put(path.join(w.home, 'bin', 'claude-wrapped'), `#!/usr/bin/env node
+const fs = require('fs'), cp = require('child_process');
+const argv = process.argv.slice(2);
+const call = argv.includes('--json-schema');
+${body}
+const r = cp.spawnSync(${JSON.stringify(w.o.claude)}, argv, { stdio: 'inherit' });
+process.exit(r.status === null ? 1 : r.status);
+`, 0o755);
+}
+// Runs once, in the install's self-check.
+const inSelfCheck = (code) => `if (!call && argv[0] !== '--version' && !fs.existsSync(__filename + '.done')) {
+  fs.writeFileSync(__filename + '.done', '');
+  ${code}
+}`;
+
+test('a switch that goes off by a profile during the install stores nothing (FR-002)', async () => {
+  const w = world();
+  byDefault(w);
+  WATCH.noteNotice(w.o);
+  later(w, 2 * DAY);
+  const quality = JSON.stringify({ version: 1, overrides: {}, profile: { id: 'quality', members: {} } });
+  const claude = wrapped(w, inSelfCheck(`fs.writeFileSync(${JSON.stringify(w.features)}, ${JSON.stringify(quality)});
+  Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 500);`));
+  const r = await sync(w, { claude });
+  assert.deepStrictEqual(r.built.map((b) => b.result), ['stopped']);
+  assert.strictEqual(w.stored(), undefined, 'a profile is not the user\'s choice of off');
+  assert.strictEqual(w.installed().length, 1, 'the set stays for the sessions that have no such profile');
+});
+
+test('an uninstall during the self-check is not undone by the install', async () => {
+  const w = world(['billing-steps']);
+  w.rule('billing-steps', ruleText('billing-steps', 500));
+  const before = read(w.settings);
+  const root = path.join(w.claude, 'cheaper-rules');
+  const claude = wrapped(w, inSelfCheck(`fs.rmSync(${JSON.stringify(root)}, { recursive: true, force: true });`));
+  const r = await sync(w, { claude });
+  assert.deepStrictEqual(r.built.map((b) => b.result), ['not_installed']);
+  assert.strictEqual(read(w.settings), before);
+  assert.ok(!fs.existsSync(root) && !fs.existsSync(w.place('billing-steps')));
+});
+
+test('on Windows nothing is built, and status says so (FR-020)', async () => {
+  const w = world();
+  w.o.platform = 'win32';
+  assert.strictEqual((await sync(w)).why, 'windows');
+  assert.strictEqual((await WATCH.build([], w.o)).ok, false);
+  assert.strictEqual(w.calls().length, 0);
+  assert.ok(require('../src/rule_compact').status(w.o).notes.some((n) => n.includes('Windows')));
+});
+
+test('an automatic run gets no API key or token; a build by hand keeps them (FR-027)', async () => {
+  for (const hand of [false, true]) {
+    const w = world();
+    w.env.ANTHROPIC_API_KEY = 'invented-not-a-key';
+    w.env.ANTHROPIC_AUTH_TOKEN = 'invented-not-a-token';
+    const seen = path.join(w.home, 'seen.txt');
+    const claude = wrapped(w, `if (call) fs.appendFileSync(${JSON.stringify(seen)},
+  [Boolean(process.env.ANTHROPIC_API_KEY), Boolean(process.env.ANTHROPIC_AUTH_TOKEN)].join() + '\\n');`);
+    if (hand) await WATCH.build([], { ...w.o, claude }); else await sync(w, { claude });
+    const rows = read(seen).trim().split('\n');
+    assert.ok(rows.length >= 2, 'the model was called');
+    assert.deepStrictEqual([...new Set(rows)], [`${hand},${hand}`]);
+  }
+});

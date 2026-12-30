@@ -95,3 +95,15 @@ harnesses (FR-020). The switch table of T007 covers the hook, the guard and the 
 - Open: the hook counts files the CLI refuses (an `@` import, over 256 KB, a link, not the user's). Such a user gets the
   notice, nothing is built, and a look starts hourly.
 
+
+## Four fixes after review (2026-12-30)
+
+Tests: the last four cases of `cli/test/rule_watch.test.js`. Blind spots: `specs/014-rule-compaction/blind-spots.md`.
+
+- FR-002: a run stopped by a profile, a variable, the kill switch or an unreadable store no longer stores `off` or
+  restores. Only a stored `off` does.
+- An uninstall during the install's self-check is no longer written over: a marker in `cheaper-rules/` has to still be
+  there when the lock is taken (`rule_compact.js`, `install`).
+- FR-020: on Windows the automatic run and `build` build nothing, and `status` says so. The plugin's first notice
+  (`thrift.js`) was not changed for Windows.
+- FR-027: calls of an automatic run do not get `ANTHROPIC_API_KEY` or `ANTHROPIC_AUTH_TOKEN`. A build by hand does.

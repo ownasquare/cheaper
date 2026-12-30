@@ -192,8 +192,20 @@ async function install(x, dir, run) {
   const poll = setInterval(() => { if (run.stopped()) turnedOff = true; }, x.o.pollMs || 1000);
   let got;
   try { got = await RC.install(dir, { ...rcOptions(x), choose: run.hand }); } finally { clearInterval(poll); }
-  if (turnedOff) { RC.off(rcOptions(x)); return { ok: false, stopped: true, reason: 'the switch was turned off' }; }
+  // FR-002: only a stored `off` restores. A profile, a variable or an unreadable store leaves the set (the guard puts
+  // the originals in) and stores nothing.
+  if (turnedOff) {
+    if (stored(x.p) === 'off') RC.off(rcOptions(x));
+    return { ok: false, stopped: true, reason: 'the switch was turned off' };
+  }
   return got;
+}
+
+// FR-027: an automatic run uses the login the user already has, never another key. A build by hand keeps the env.
+function callEnv(x, run) {
+  if (run.hand) return x.p.env;
+  const { ANTHROPIC_API_KEY, ANTHROPIC_AUTH_TOKEN, ...rest } = x.p.env;
+  return rest;
 }
 
 async function compactOne(x, src, run) {
@@ -204,7 +216,7 @@ async function compactOne(x, src, run) {
   });
   if (!made.ok) return row('not_built', { why: made.reason });
   const r = await writer.build(made.dir, {
-    program: run.program, env: x.p.env, configDir: x.p.claudeDir, stopped: run.stopped, left: run.left,
+    program: run.program, env: callEnv(x, run), configDir: x.p.claudeDir, stopped: run.stopped, left: run.left,
     pollMs: x.o.pollMs, callMs: x.o.callMs, over: run.hand ? undefined : (n) => usedToday(x) + n >= DAY_TOKENS, writerModel: run.writerModel, reviewModel: run.reviewModel,
   });
   const used = { tokens: r.tokens, putBack: r.putBack, why: r.why, bytesBefore: src.bytes };
@@ -292,6 +304,8 @@ async function sync(opts) {
     if (out.length) RC.drop(out, rcOptions(x));
     const files = look(x, state);
     writeState(x, state);
+    // FR-020: on Windows nothing is built, so no token is spent on a copy that install would refuse.
+    if (x.p.platform === 'win32') return no('windows', { files });
     if (!allowed(x, state)) return no(state.noticeAt ? 'first_day' : 'no_notice', { files });
     const list = sources(x, state).filter((s) => !s.reason);
     const tokens = list.reduce((n, s) => n + estTokens(s.chars), 0);
@@ -351,6 +365,7 @@ async function build(files, opts) {
   const log = x.o.log || console.log;
   const fail = (reason) => { log(reason); return { ok: false, reason, built: [] }; };
   if (isChild(x.p)) return { ok: false, reason: 'child', built: [] };
+  if (x.p.platform === 'win32') return fail('On Windows rule compaction only reports; nothing is built.');
   const state = readState(x);
   const all = sources(x, state);
   const named = files.map((f) => path.resolve(f));
