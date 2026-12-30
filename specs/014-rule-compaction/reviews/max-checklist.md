@@ -7,8 +7,8 @@
 - **Not touched:** source, tests, `spec.md`. The only file this review writes is this one.
 - **How to resume:** start at the first unticked line. Redo a ticked line only if its file changed after `7f70d19f`.
 - **Findings** are numbered `M1`, `M2`, ... and ranked in the last section. `probe` means run, `reading` means read only.
-- **Line numbers** are those of `7f70d19f`. One later commit changed a reviewed source: `b371365f` (T015), read, no finding; it
-  moves `rule_compact.js` after line 996 by four.
+- **Line numbers** are those of `7f70d19f`. Two later commits changed a reviewed source, both read, no finding: `b371365f` (T015;
+  it moves `rule_compact.js` after line 996 by four) and `aae67d14` (the advisor's switch in `thrift.js`).
 
 ## A. Documents
 
@@ -124,11 +124,13 @@
   - Seem to cover more than they do: `rule_compact_install.test.js`, "install stopped after ..." (a thrown error, first install
     only, no look afterwards: M9) and "off ... leaves one line for a day" (the line goes only because the test calls `off`
     again: M15); `rule_guard.test.js:310` (a pattern over the rules folder, tried on a rule and never on `CLAUDE.md`: M1);
-    its damage table (an altered place may be overwritten without a word: M10); `rule_watch.test.js:104` (holds the daily
-    repeat as wanted: M7); `rule_ledger.test.js:259-269` (no changed name with two dots: M14).
-  - No test at all: uninstall during a model call (M6), an unattended session (M5), a loaded set with hooks off (M3), a
-    record that is gone (M2), one slow file beside others (M11), a second config folder (M13), and since `56faa437` what the
-    user is told when `off` cannot be stored. The comment at `rule_guard.test.js:78` is out of date since `893b8fc4`.
+    its damage table (an altered place may be overwritten without a word: M10); `rule_ledger.test.js:259-269` (no changed
+    name with two dots: M14).
+  - Hold a finding as if it were right: `rule_watch.test.js:104` (a file is built again every day: M7) and `:218-220` (the record
+    folder of a loaded set is deleted, and the test wants no look: M2).
+  - No test at all: uninstall during a model call (M6; only during the self-check), an unattended session (M5), a loaded set
+    with hooks off (M3; only with nothing installed), one slow file beside others (M11), a second config folder (M13), and since
+    `56faa437` what the user is told when `off` cannot be stored. The comment at `rule_guard.test.js:78` is out of date.
 - [x] C8 Settings file handling: symlink, mode, comments, unknown keys, concurrent writer, empty or broken JSON
   - Probe: 14 shapes, install then restore. Comments, a byte order mark and an empty file are refused before any call and stay
     untouched. In the other 11 the data is the same afterwards.
@@ -153,7 +155,8 @@
   - `014-R1`, 568 of 568, is on record for `48a2c993` (`tasks.md`). `014-R3`, 159 of 160 at `77f2a066`, comes from the task;
     my grep found it in no document.
   - No result on record for the code and tests after `77f2a066`: `8fafedc6`, `4772befe`, `67e798eb`, `dc65c070`, `2564d810`,
-    `c7a0ecd4`, `893b8fc4`, `5f51a029`, `d9591577`, `74511042`, `360becb6`, `c770f028`, `56faa437`, `b371365f`.
+    `c7a0ecd4`, `893b8fc4`, `5f51a029`, `d9591577`, `74511042`, `360becb6`, `c770f028`, `56faa437`, `b371365f`, `aae67d14`.
+    The main document names a later run, `014-R7`, for one red test (fixed by `aae67d14`), without its commit or counts.
 - [x] D2 Tests changed by `56faa437`: read for a wrong expectation before their first run
   - Probe, both tests walked through against the pinned source without a test runner: every value they expect comes out (exit 0
     and three folders gone; first look with a build, after the notice one with `--no-build`, `no_plugin`, 0 calls).
@@ -178,13 +181,14 @@
   excluded. With the copies gone too no rule loads, and nothing says so. The spec promises the originals back in the first
   case and "nothing lost" in the second.
   Fix: `off`, uninstall and the look read the settings before they say that nothing is there. If Cheaper's hook command stands
-  in them without a record, take back every excluded path under the config folder: too much may load, nothing is lost.
+  in them without a record, take back the paths of a second list kept in `~/.cheaper`. Without that list (another machine)
+  Cheaper's entries cannot be told from the user's own, which FR-018 protects: name the paths and the file, and exit 1.
   And let the hook command end in `|| echo "<read these files now>"`. Tried in both versions: with the guard file gone, or no
   `node` on the PATH, that text reaches the model in the same session.
 - **M3 When the guard does not run, an edited rule never loads** (probe; the second half with the real program, both versions).
   `rule_compact.js:388,473-476`, `rule_watch.js:360`. (a) `disableAllHooks` or `allowManagedHooksOnly` set after an install:
-  three daily looks answer `cannot_install`, the place keeps the old copy, and `status` says "can be swapped". The spec says
-  that the next `cheaper` command restores the set. (b) A session whose PATH has no `node`: the old copy loads, and nothing is
+  three daily looks answer `cannot_install`, the place keeps the old copy, and `status` says "can be swapped". The spec names
+  this as a remaining risk until the next `cheaper` command, "which restores the set"; that restore is not built. (b) A session whose PATH has no `node`: the old copy loads, and nothing is
   said to the user or the model. Controls: with the guard running the new line loads.
   Fix: every look runs the guard's check itself, and restores when hooks are off. For (b) the `|| echo` of M2.
 - **M4 "Never another key" (FR-027) is not kept in two setups** (probe, real program 2.1.346, invented credentials).
