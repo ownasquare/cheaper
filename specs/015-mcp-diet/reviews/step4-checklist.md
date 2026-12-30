@@ -64,6 +64,7 @@ Evidence: *real* = a small script against a temporary home produced it from an o
   - At `e574c902`, heavy-run on FMP (macOS): `mcp_diet` 12, `mcp_diet_apply` 22, `mcp_diet_hook` 7, `mcp_diet_probe` 2, `mcp_diet_uninstall` 5, all passed, 0 skipped. They are part of the 188 of the rule diet's checklist.
 - [x] T3 Affected suites run at the pushed commit: counts read from the summary
   - One run for both diets, see the rule diet's checklist: 798 tests at `84db449d`, 797 passed; the one failure is a test of spec 014. The MCP files: the counts of T2, all passed.
+  - Confirmed at `be239cae`, heavy-run on FMP (macOS, run 20261230T094407-29414): the same 39 files, 803 tests, 802 passed, 0 skipped, 1 failed (that spec 014 test, `rule_guard.test.js:236`; spec 014's `48a2c993` changed its expectation and it passed there).
 - [x] D1 `CHANGELOG.md` entry against the code
   - As in the rule diet's checklist; the sizes are added.
 - [x] D2 `docs/plugin/2026-12-29-mcp-diet.md` against the code
