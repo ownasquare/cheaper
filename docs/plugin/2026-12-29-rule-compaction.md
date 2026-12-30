@@ -149,3 +149,10 @@ Source: the `rule_compact` row and its `_state_of` lines in `cli/assets/gateway/
   the Claude login reached its weekly limit (resets 2027-01-03). **Unverified:** SC-005, SC-006, SC-007. No equal model
   behaviour and no saving is claimed. Nothing is released or installed.
 - Affects: the Features tab and profile payload (one more switch, on), `thrift.js`, `rule_watch.js`, the guard.
+
+## The Features tab text (2026-12-30)
+
+The tab's info panel moves a whole sentence into the collapsed "Technical details" when it names a file, a variable
+or an identifier (`TECH_RE` in `dashboard.html`). The first sentence of this switch named `CLAUDE.md`, so the tokens,
+the settings edit and the copies the model reads were hidden. Found on the screen captures. The text now says
+"instruction and rule files"; `test_rule_compact_feature.py` fails if a sentence would be hidden again.
