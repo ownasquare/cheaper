@@ -12,6 +12,7 @@ const RULE = 'cli/src/rule_diet.js';
 const UN = 'cli/src/uninstall.js';
 const S4 = 'cli/test/diet_step4.test.js';
 const S2 = 'cli/test/diet_review.test.js';
+const T14 = 'cli/test/rule_diet_apply.test.js';
 
 const LIST = [
   // fixes of step 2
@@ -20,7 +21,7 @@ const LIST = [
   ['90 days, MCP scan', MCP, "    else if (now - r.at > FORGET_PROJECT_DAYS * DAY_MS) delete all.roots[key];\n", "", /90 days goes.*MCP diet/],
   ['90 days, rule scan', RULE, "    else if (now - r.at > FORGET_PROJECT_DAYS * DAY_MS) delete all.roots[key];\n", "", /90 days goes.*rule diet/],
   ['--restore-only', CORE, "if (state === 'off' || o.restoreOnly) x.out", "if (state === 'off') x.out", /--restore-only/],
-  ['changed path', CORE, "if (heals(x) || (asked.has(x.name) && asked.get(x.name) !== itemId(x))) drop", "if (heals(x)) drop", /at another path now/],
+  ['changed path', CORE, "if (heals(x) || (asked.has(x.name) && !asked.get(x.name).has(itemId(x)))) drop", "if (heals(x)) drop", /at another path now/],
   ['linked skill folder', MCP, "try { st = fs.statSync(f); } catch { continue; }", "try { st = fs.lstatSync(f); } catch { continue; }", /skill in a linked folder/],
   ['deniedMcpServers', MCP, "    for (const x of arr(d.deniedMcpServers)) if (x && typeof x.serverName === 'string') disabled.push(x.serverName);\n", "", /skill in a linked folder/],
   ['deny pattern', MCP, "\n      || (x.startsWith('mcp__') && x.endsWith('*') && !x.slice(0, -1).includes('*') && s.prefix.startsWith(x.slice(0, -1)))", "", /skill in a linked folder/],
@@ -104,6 +105,11 @@ const LIST = [
   ['M3 CRLF', MCP, "exec(text.replace(/\\r\\n/g, '\\n'))", "exec(text)", /^M3:/],
   ['M3 colons', MCP, "(.+?)(?::(?=\\s|$).*)?$/gm", "([^:\\n]+)/gm", /^M3:/],
   ['M3 comments', MCP, "map((x) => x.trim().replace(", "map((x) => x.replace(/\\s#.*$/, '').trim().replace(", /^M3:/],
+  // 014 T014: the copy goes with the rule
+  ['T014 no copy', RULE, "return copy ? [item,", "return false ? [item,", /^T014:/, T14],
+  ['T014 held names', RULE, " === 'candidate' || held(r))", " === 'candidate')", /^T014: an exclusion made before/, T14],
+  ['T014 both go', CORE, "items.filter((x) => lost.has(x.name)).map(itemId)", "gone.map(itemId)", /^T014: a line the user removed/, T14],
+  ['T014 own entry', CORE, "add = add.filter((x) => !x.copy || mine.has(x.name));", "", /^T014: the user's own exclusion/, T14],
   // lines that no test held
   ['status worktree, rules', RULE, "    p.folders = new Set(folders(p));\n", "", /status counts a removed worktree: rule diet/],
   ['status worktree, MCP', MCP, "    p.folders = new Set(folders(p));\n", "", /status counts a removed worktree: MCP diet/],

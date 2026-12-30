@@ -422,10 +422,13 @@ function reconcile(p, diet, entry, wanted, heals, persist) {
     // A record left `pending` by a run that stopped before its write lists entries the user never saw.
     if (!a.pending) entry.declined = [...new Set([...(entry.declined || []), ...gone.map((x) => x.name)])];
     delete a.pending;
-    const drop = new Set(gone.map(itemId));
+    // A name may hold two entries (a rule and its copy): they go together.
+    const lost = new Set(gone.map((x) => x.name));
+    const drop = new Set(items.filter((x) => lost.has(x.name)).map(itemId));
     // An entry that is no longer the one asked for under that name (another list, another path) goes too.
-    const asked = new Map(wanted.map((x) => [x.name, itemId(x)]));
-    for (const x of items) if (heals(x) || (asked.has(x.name) && asked.get(x.name) !== itemId(x))) drop.add(itemId(x));
+    const asked = new Map();
+    for (const x of wanted) asked.set(x.name, (asked.get(x.name) || new Set()).add(itemId(x)));
+    for (const x of items) if (heals(x) || (asked.has(x.name) && !asked.get(x.name).has(itemId(x)))) drop.add(itemId(x));
     if (drop.size) {
       const failed = removeEntries(p, diet, entry, drop);
       if (failed) return failed;
@@ -440,7 +443,10 @@ function reconcile(p, diet, entry, wanted, heals, persist) {
   if (why) return why;
   const prior = readJson(file);
   const data = prior.data;
-  const add = open.filter((x) => !(getList(data, x.list) || []).includes(x.value));    // the user's own entry is never recorded
+  let add = open.filter((x) => !(getList(data, x.list) || []).includes(x.value));      // the user's own entry is never recorded
+  // A copy goes only beside an entry that is Cheaper's.
+  const mine = new Set([...(entry.applied ? diet.items(entry.applied) : []), ...add.filter((x) => !x.copy)].map((x) => x.name));
+  add = add.filter((x) => !x.copy || mine.has(x.name));
   if (!add.length) return null;
   const before = entry.applied && JSON.parse(JSON.stringify(entry.applied));
   const dir = path.dirname(file);
