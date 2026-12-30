@@ -74,11 +74,43 @@ The transcript's `instructions` record holds an `attachment.files` list with `pa
 
 | Harness | Way to load other text and keep the original | Evidence | Offered in this spec |
 |---|---|---|---|
-| Codex CLI 0.147.0 | `AGENTS.override.md` beside `AGENTS.md` wins, one file per folder ([docs](https://learn.chatgpt.com/docs/agent-configuration/agents-md)) | Docs, and seen: `codex debug prompt-input` showed the override and not the original, at home and project level | Watched, not loaded. Nothing known would notice a changed original (FR-014). Codex is said to accept a `SessionStart` hook; whether it runs before `AGENTS.md` is read is `unverified`. T015 finds out, and this is then the first harness to add |
+| Codex CLI 0.147.0 | `AGENTS.override.md` beside `AGENTS.md` wins, one file per folder ([docs](https://learn.chatgpt.com/docs/agent-configuration/agents-md)) | Docs, and seen in real requests (X1 to X13) | **Watched, not loaded.** The override works, but no hook can replace an outdated one in time (FR-014). See below |
 | Gemini CLI | `context.fileName` renames the file for every folder at once ([docs](https://geminicli.com/docs/cli/gemini-md/)) | Docs only | Report only, `unverified` |
 | OpenCode | `instructions` adds files; no way to leave out one `AGENTS.md` ([docs](https://opencode.ai/docs/rules/)) | Docs only | Report only |
 | Copilot CLI | `/instructions` switches files per session, by hand ([docs](https://docs.github.com/en/copilot/how-tos/copilot-cli/customize-copilot/add-custom-instructions)) | Docs only | Report only. It also reads `.claude/CLAUDE.md`, see FR-019 |
 | Grok, Pi, Cursor | Not researched for this spec | none | Report only, `unverified` |
+
+**T015 (2026-12-30): Codex CLI, both questions**
+
+1. **Does `AGENTS.override.md` replace `AGENTS.md`? Yes**, at home and project level, each on its own.
+2. **Can something that runs before the file is read replace an outdated one in the same session? No.** No hook that runs before the file is read was found. `SessionStart` is the earliest documented one, and it runs after the read: its new file is on disk, the first request still holds the old text.
+
+So Codex stays watched and reported (FR-020), and no tasks follow from T015.
+
+Method: the real program, a throwaway home and `CODEX_HOME` for each case, invented one-word files, a stand-in model provider on 127.0.0.1 that kept each request body, an allowlisted environment without keys, and a dead proxy for all other traffic. No account, no paid token. Hooks ran with `--dangerously-bypass-hook-trust`, except in X6. macOS. "Old" is the override's text before the hook ran, "new" what the hook wrote.
+
+| # | Case, 0.147.0 (`codex exec` unless named) | What the first request held |
+|---|---|---|
+| X1 | Baseline: `AGENTS.md` at home and in the project | Both |
+| X2 | An override beside each | Both overrides, no original |
+| X3 | Override at home only | Home override, project original |
+| X4 | An **empty** override beside each | Home: the original. Project: **nothing, the original is lost without an error** |
+| X5 | `SessionStart` hook rewrites both overrides | Old text, both. The files on disk held the new text |
+| X6 | As X5, hook not trusted by the user | Old text; the hook did not run |
+| X7 | `SessionStart` hook creates both overrides | Both originals |
+| X8 | `SessionStart` hook deletes both overrides | Old text, both |
+| X9 | `UserPromptSubmit` hook rewrites both overrides | Old text, both |
+| X10 | Overrides changed between two runs, then `codex exec resume` | **Old and new text together** |
+| X11 | `SessionStart` hook prints 47 KB, `additionalContextLimit` 0 | The whole printed text, **beside** the old override |
+| X12 | As X11 with the default limit | Only the start and the end of the printed text, beside the old override |
+| X13 | X2 and X5 in the interactive terminal | Same as X2 and X5 |
+
+The source shows the same order. At tag `rust-v0.147.0`, `core/src/session/session.rs` loads the files while the session is made (line 988), and `core/src/session/turn.rs` records them in the history (line 216) before it runs the `SessionStart` hooks (line 233). The [hooks page](https://learn.chatgpt.com/docs/hooks) promises no order; it says that a hook is skipped until the user has trusted its exact definition, and again after each change.
+
+What this means for a later spec:
+- X11 is the only way seen to get current text into the first request. It adds text and removes nothing, so an outdated copy would stand beside it. An override that holds only a pointer, with the rules printed by the hook, would lose every rule whenever the hook is not trusted, fails or is switched off. Not proposed.
+- An override must never be emptied to switch it off; it has to be deleted (X4). The docs say only that empty files are skipped.
+- `status` and the look read `.codex/AGENTS.md` only (`HARNESS_FILES` in `rule_guard.js`). For a user who has an override, that is not the file Codex loads. `status` prints "watched only, never compacted" without the reason, so the last part of T015's done condition is open.
 
 ## R5 What a session really loads (the baseline)
 
