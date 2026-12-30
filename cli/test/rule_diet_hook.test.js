@@ -35,7 +35,11 @@ function sandbox(t) {
     CHEAPER_MEMORY_BUDGET: '100000000' }); // a temp folder can sit below a real home with its own CLAUDE.md
   const realStart = T.SYNC.start;
   const started = [];
-  T.SYNC.start = (command, args) => started.push(args.slice(args.indexOf('--project') + 1, args.indexOf('--project') + 2)[0]);
+  const restoreOnly = [];
+  T.SYNC.start = (command, args) => {
+    started.push(args.slice(args.indexOf('--project') + 1, args.indexOf('--project') + 2)[0]);
+    restoreOnly.push(args.includes('--restore-only'));
+  };
   t.after(() => {
     T.SYNC.start = realStart;
     for (const k of ENV_KEYS) { if (saved[k] === undefined) delete process.env[k]; else process.env[k] = saved[k]; }
@@ -47,7 +51,7 @@ function sandbox(t) {
   };
   const held = (...names) => ({ [shop]: { applied: { names, paths: names.map((n) => path.join(claude, 'rules', n + '.md')) } } });
   const start = (cwd, source, now) => T.handle({ hook_event_name: 'SessionStart', session_id: 's', cwd, source: source || 'startup' }, now || NOW);
-  return { root, home, claude, state, shop, depot, marker, started, record, held, start, realStart };
+  return { root, home, claude, state, shop, depot, marker, started, restoreOnly, record, held, start, realStart };
 }
 
 test('off with nothing on record starts nothing, writes no stamp and says what it said before', (t) => {
@@ -79,6 +83,7 @@ test('off or shadow with exclusions on record starts a sync at every start', (t)
   process.env.CHEAPER_RULE_DIET = 'shadow';
   s.start(s.depot);
   assert.equal(s.started.length, 3);
+  assert.deepEqual(s.restoreOnly, [false, true, true], 'the history is read once a day; after that only the restore is wanted');
 });
 
 test('resume, compact and a missing state folder start nothing', (t) => {
