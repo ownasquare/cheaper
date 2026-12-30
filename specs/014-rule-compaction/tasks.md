@@ -106,6 +106,9 @@ Ticked 2026-12-30: T006 and T007, on the run of 568 of 568 (commit `48a2c993`) a
   - By hand: research P10, P11 and P14 again with the installed copy, and an edit between two sessions, since the same-session rewrite was seen only for files in the config folder.
   - Planted fault: exclude a `CLAUDE.md` without filling its sibling place, so that `AGENTS.md` starts to load.
   - Done when: they pass. If the edit is not seen in the same session, this task ships as report only and says so.
+  - 2026-12-30: source, test and doc written; ships report only (`FOLDER_SWAP` false) until the by-hand run sees the edit
+    in the same session. Not ticked: the tests were not run by the writer, and P10, P11, P14 and the edit are `unverified`.
+    When the gate is turned on, the `report only` pin for a project `AGENTS.md` in `rule_compact.test.js` changes.
 - [ ] **T015** [after T009] (FR-020) One more harness, Codex CLI first. Files: `specs/014-rule-compaction/research.md` (R4), then a small spec addition; code only after both questions have a yes. Test: N/A (research only; the tests come with the tasks it leads to).
   - Find out, with a throwaway home and a local stand-in server: does an `AGENTS.override.md` replace `AGENTS.md` in a full session, and can something that runs before the file is read replace an outdated one in the same session?
   - Done when: both answers stand in R4 with version numbers. Two yes: write the tasks. Otherwise it stays watched and reported, and `status` says why.

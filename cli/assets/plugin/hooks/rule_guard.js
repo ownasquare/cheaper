@@ -72,6 +72,40 @@ function absoluteImports(bytes, dir) {
   return Buffer.from(lines.join('\n'), 'latin1');
 }
 
+// FR-019: a project or folder file. Its place is its sibling in the folder's `.claude/`, derived, never stored.
+const FOLDER_NAMES = ['CLAUDE.md', 'AGENTS.md'];
+const folderPlace = (file) => path.join(path.dirname(file), '.claude', path.basename(file));
+const folderSource = (file) => FOLDER_NAMES.includes(path.basename(file)) && path.basename(path.dirname(file)) !== '.claude';
+const placeFor = (dir, key, entry) => (entry && entry.folder
+  ? folderPlace(entry.path) : path.join(dir, 'rules', 'cheaper-compact', `${key}.md`));
+
+const writtenFile = (root, key) => path.join(root, 'written', key);
+const writtenBefore = (root, key) => String(bytesOf(writtenFile(root, key)) || '').split('\n').filter(Boolean);
+
+/** Kept before a folder place is written, so that the next run knows the bytes as Cheaper's. */
+function noteWritten(root, key, digest) {
+  try {
+    fs.mkdirSync(path.dirname(writtenFile(root, key)), { recursive: true });
+    fs.writeFileSync(writtenFile(root, key), [...writtenBefore(root, key).slice(-1), digest].join('\n'));
+  } catch { /* an unknown place is left alone and its original is named */ }
+}
+
+/** A folder place stands among the user's files: only an absent one, or one holding Cheaper's bytes, is touched. */
+function ownsPlace(root, key, entry) {
+  const place = folderPlace(entry.path);
+  try {
+    if (fs.lstatSync(path.dirname(place)).isSymbolicLink()) return false;
+    if (!fs.lstatSync(place).isFile()) return false;
+  } catch (e) {
+    return e.code === 'ENOENT';
+  }
+  const held = bytesOf(place);
+  if (!held) return false;
+  const source = bytesOf(entry.path);
+  const full = source ? [sha(absoluteImports(source, path.dirname(entry.path)))] : [];
+  return [entry.copySha, ...writtenBefore(root, key), ...full].includes(sha(held));
+}
+
 /** The manifest, null when there is none, undefined when it cannot be used. */
 function manifestOf(root) {
   const bytes = bytesOf(path.join(root, 'manifest.json'));
@@ -82,7 +116,8 @@ function manifestOf(root) {
     const ok = version === 1
       && typeof settings.file === 'string' && Array.isArray(settings.paths) && typeof settings.hook === 'string'
       && Object.entries(sources).every(([key, s]) => !path.isAbsolute(key) && !key.split(/[\\/]/).includes('..')
-        && path.isAbsolute(s.path) && typeof s.sha === 'string' && typeof s.copySha === 'string');
+        && path.isAbsolute(s.path) && typeof s.sha === 'string' && typeof s.copySha === 'string'
+        && (!s.folder || folderSource(s.path)));
     return ok ? doc : undefined;
   } catch {
     return undefined;
@@ -104,6 +139,7 @@ function removedByHand({ file, paths, hook }) {
   }
 }
 
+// `root` holds the temporary file: beside a folder place, which may be on another volume than the config folder.
 function put(root, place, wanted) {
   const temp = path.join(root, `.tmp-${process.pid}-${crypto.randomBytes(6).toString('hex')}`);
   try {
@@ -174,10 +210,11 @@ function run({ configDir, env = process.env } = {}) {
   const on = !byHand && stateOf('rule_compact', env, DEFAULT);
   const dropped = projectExcludes(env.CLAUDE_PROJECT_DIR || process.cwd(), manifest.settings.file);
   for (const [key, entry] of Object.entries(manifest.sources)) {
-    const place = path.join(dir, 'rules', 'cheaper-compact', `${key}.md`);
+    const place = placeFor(dir, key, entry);
+    const name = entry.folder ? entry.path : key;
     const source = bytesOf(entry.path);
     // FR-016: a name pattern leaves the copy out too; a path does not, so the model is told.
-    if (source !== null && dropped(entry.path) && !dropped(place)) excluded.push(key);
+    if (source !== null && dropped(entry.path) && !dropped(place)) excluded.push(name);
     if (source === undefined) {
       result.unread.push(entry.path);
       continue;
@@ -188,13 +225,24 @@ function run({ configDir, env = process.env } = {}) {
       if (copy && sha(copy) === entry.copySha) wanted = copy;
     }
     if (!wanted) {
-      if (on) result.fellBack.push(key);
+      if (on) result.fellBack.push(name);
       wanted = source === null ? Buffer.alloc(0) : absoluteImports(source, path.dirname(entry.path));
     }
+    // A folder file that is gone takes its place with it: an empty CLAUDE.md there could still keep AGENTS.md out.
+    const gone = entry.folder && source === null;
     const now = bytesOf(place);
-    if (now && now.equals(wanted)) continue;
+    if (gone ? now === null : now && now.equals(wanted)) continue;
     if (manifestOf(root)?.epoch !== manifest.epoch) break; // an install or restore is running
-    if (!put(root, place, wanted)) result.unwritable.push(entry.path);
+    if (entry.folder && !ownsPlace(root, key, entry)) {
+      if (!gone) result.unwritable.push(entry.path); // someone else's file stands there: it stays
+      continue;
+    }
+    if (gone) {
+      try { fs.rmSync(place, { force: true }); } catch { result.unwritable.push(entry.path); }
+      continue;
+    }
+    if (entry.folder) noteWritten(root, key, sha(wanted));
+    if (!put(entry.folder ? path.dirname(place) : root, place, wanted)) result.unwritable.push(entry.path);
   }
   const parts = [];
   if (result.unwritable.length) parts.push(`a rule could not be written, read this now: ${listed(result.unwritable)}`);
@@ -206,7 +254,7 @@ function run({ configDir, env = process.env } = {}) {
   return result;
 }
 
-module.exports = { run, stateOf, DEFAULT, globRe };
+module.exports = { run, stateOf, DEFAULT, globRe, placeFor, folderPlace, folderSource, ownsPlace, noteWritten };
 
 if (require.main === module) {
   try {

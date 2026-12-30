@@ -175,8 +175,10 @@ function leaving(x, state) {
     const { refusal } = require('./rule_compact');
     return /paths:/.test(refusal(x.p, f, { excludes: [] }) || '');
   };
-  return Object.values((m && m.sources) || {}).map((s) => s.path)
-    .filter((f) => skipped.has(f) || !fs.existsSync(f) || onDemand(f));
+  const { folderBroken } = require('./rule_compact');
+  return Object.values((m && m.sources) || {})
+    .filter((s) => skipped.has(s.path) || !fs.existsSync(s.path) || onDemand(s.path) || folderBroken(x.p, s))
+    .map((s) => s.path);
 }
 
 // ---- one file through the two calls and the install (FR-027)
