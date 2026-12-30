@@ -100,7 +100,7 @@ restores. Nothing is started at a prompt or in a child of our own model calls. N
 harnesses (FR-020). The switch table of T007 covers the hook, the guard and the CLI; the Features listing
 (`describe()`) got its `rule_compact` row in T008 (`test_rule_compact_feature.py`). Test: `cli/test/rule_compact_hook.test.js`.
 
-### Proof and open points (T007, 2026-12-29, heavy-run on fmp-2022-1)
+### Proof and open points (T007, 2026-12-29, heavy-run)
 
 - At `4a26ba17`: 526/526 in 30 files, the hook, watch, install, uninstall, diet, thrift and other callers' tests (run
   `20261229T161415-42994`).

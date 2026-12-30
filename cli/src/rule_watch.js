@@ -318,6 +318,9 @@ async function work(x, state, list, run) {
     if (!run.mine()) break; // uninstalled meanwhile: nothing is written back
     // Nothing was paid for: the next look tries again, and the run list says why once a day.
     if (row.result === 'unchecked') {
+      // The check runs the user's program for up to 90 s: not again at every hourly look.
+      state.waitUntil = x.now() + DAY;
+      writeState(x, state);
       if (!runsOf(x).some((r) => r.path === src.path && r.result === 'unchecked' && x.now() - r.at < DAY)) addRun(x, row);
       done.push(row);
       break;
@@ -364,7 +367,15 @@ async function sync(opts) {
   tidy(x);
   const RC = require('./rule_compact');
   // A record that was deleted or damaged by hand: everything comes back from the second list, as for a removed entry.
-  if (RC.lost(rcOptions(x))) return { ...no('record_lost'), restore: RC.off(rcOptions(x)) };
+  if (RC.lost(rcOptions(x))) {
+    if (x.o.auto && x.now() - readState(x).lookAt < HOUR) return no('looked');
+    const back = RC.restore(rcOptions(x));
+    if (back.ok) return { ...no('record_lost'), restore: RC.off(rcOptions(x)) };
+    // Nothing could be taken back, so no choice is stored; asked again in an hour, not at every command.
+    fs.mkdirSync(x.dir, { recursive: true, mode: 0o700 });
+    writeState(x, { ...readState(x), lookAt: x.now() });
+    return no('record_lost', { restore: back });
+  }
   // Spec, "by hand": an entry removed from the settings restores the rest and stores `off`.
   if (manifestOf(x.p)) {
     if (RC.settle(rcOptions(x)).removed) return no('removed_by_hand');
@@ -429,6 +440,7 @@ function afterCommand(command, opts) {
   const gone = pluginGone(x);
   const lost = require('./rule_compact').lost(rcOptions(x));
   if (gone && !manifestOf(x.p) && !lost) return false;
+  if (lost && x.now() - readState(x).lookAt < HOUR) return false;
   const off = lost || (stored(x.p) === 'off' && Boolean(manifestOf(x.p)));
   if (!off) {
     if (!switchOn(x)) return false;

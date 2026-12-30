@@ -32,23 +32,21 @@ Scoring is `compare --answers` (`cli/src/rule_compact.js`).
 
 ## Real-model attempt (2026-12-29, after `79b641ea`)
 
-- **Blocked: SC-005, SC-006 and SC-007 stay `unverified`.** The user's `claude` 2.1.346 answered the first writer
-  call with HTTP 429, "You've hit your weekly limit" (reset shown: Jan 3 2027, 3pm America/Los_Angeles), for the
-  `opus` alias (`claude-opus-5-5`) and again for `sonnet` (`claude-sonnet-5-5`). 0 tokens. No compaction ratio, loss,
-  planted-loss count or reply format was measured.
+- **SC-005, SC-006 and SC-007 stay `unverified`.** The first writer call of the user's `claude` 2.1.346 was refused by a
+  usage limit, for the `opus` and the `sonnet` alias, unmeasured: no compaction ratio, loss, planted-loss count or
+  reply format.
 - Seen with the real program: `rule_work.prepare` and `rule_writer.build` run with every folder temporary and the
-  existing login (`apiKeySource` none), and the limit reply ends as `unavailable` with 0 tokens. The real
+  existing login (`apiKeySource` none), and a refusal ends as `unavailable` with 0 tokens. The real
   `settings.json` size and time were the same before and after, and no real work folder was made.
 - A throwaway `CLAUDE_CONFIG_DIR` is still not logged in, so the by-hand steps above cannot run without settings
   changes in the real folder.
 
 ## Second attempt (2026-12-30)
 
-- The script below was run with the six fixture rules and every folder temporary. The first writer call was refused:
-  HTTP 429, "You've hit your weekly limit · resets Jan 3, 2027 at 3pm (America/Los_Angeles)" (`claude` 2.1.346,
-  `claude-opus-5-5`). The run stopped there. 0 tokens. **SC-005, SC-006 and SC-007 stay `unverified`.**
+- The script below was run with the six fixture rules and every folder temporary. The first writer call was refused by
+  a usage limit, unmeasured (`claude` 2.1.346, `claude-opus-5-5`). **SC-005, SC-006 and SC-007 stay `unverified`.**
 
-## Re-running the build after the reset (SC-005)
+## Re-running the build (SC-005)
 
 A scratch script, outside the repository: copy the six fixture rules to `<temp>/config/rules/`; call
 `prepare({root, configDir, projectDir, sourcePath})` with all four temporary; set the script's own `HOME` to a temp

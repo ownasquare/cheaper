@@ -23,7 +23,7 @@
 Planted fault: remove the check before the purge, and "an unparsable settings file stops the purge" must fail.
 Neighbours: `cli/test/uninstall_residue.test.js`, `cli/test/rule_diet_uninstall.test.js`.
 
-## Proof (2026-12-29, heavy-run on fmp-2022-1)
+## Proof (2026-12-29, heavy-run)
 - Source commit `480a3181`: 16/16 in the three files above (run `20261229T151144-64563`).
 - Planted fault (check before the purge removed): 2 of 6 red, "uninstall gateway --purge leaves no entry, key, hook or
   file" and "an unparsable settings file stops the purge". With `uninstall.js` from before the change: 6 of 6 red.

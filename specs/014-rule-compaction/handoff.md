@@ -6,7 +6,7 @@ A lead, not proof. Check each claim against `origin/dev` before acting.
 
 - Who: the next Claude session on this Mac picks up; the owner decides the open points.
 - What: finish and prove spec 014.
-- When: now for items 1, 2 and the builds; SC-005 after 2027-01-03.
+- When: now for items 1, 2 and the builds; SC-005 when a login can make the calls.
 - How: the Spec Kit tasks, through implementer subagents, land first then test.
 - Why: always-loaded rules cost tokens in every new chat.
 
@@ -25,7 +25,7 @@ are added or changed.
 - Merge to `origin/dev` immediately after implementation; do not wait for tests (owner, 2026-12-30).
 - Tests and probes use temporary homes only; never install against the real config folder.
 - This repo is public: no real rule text, account detail or spend figure in it.
-- Heavy runs go through heavy-run. Python tests on FMP need `/usr/local/bin/python3`.
+- Heavy runs go through heavy-run. Python tests on the second machine need `/usr/local/bin/python3`.
 
 ## Where it is
 
@@ -51,9 +51,8 @@ Only T009 is ticked in `tasks.md`. Tick the others only after checking each done
    when it was stopped for usage. Treat as not done; redo, open the images and record their paths.
 2. **T008 record:** write the results above into `tasks.md` and the plugin docs; tick only when its done
    condition holds.
-3. **SC-005** (real ratio, losses the real reviewer finds, planted losses caught). Refused by the
-   CLI login's usage limit, 0 tokens used; its reset date is 2027-01-03. Steps are in
-   `docs/plugin/2026-12-29-rule-compaction-continuation.md`.
+3. **SC-005** (real ratio, losses the real reviewer finds, planted losses caught). Refused by a usage limit,
+   unmeasured (2026-12-30). Steps are in `docs/plugin/2026-12-29-rule-compaction-continuation.md`.
 4. **SC-006, SC-007 / T011** need the owner to log in to a throwaway config folder.
 5. Desktop app window, Cowork, Linux: unverified.
 6. The early T008 runs showed failures in the new test file before stalling. The same file passed
@@ -105,5 +104,5 @@ under a temporary folder before stopping it.
 
 1. `git fetch origin`, work from `origin/dev`, read this file and the board.
 2. Finish item 1 and 2 under "Still to run".
-3. After 2027-01-03, run SC-005.
+3. Run SC-005 when a login can make the calls.
 4. Then T014, T010, T015 and the review passes.
