@@ -13,18 +13,25 @@ Until then the original loads in full.
 ## The calls (FR-006)
 
 `-p --safe-mode --tools "" --no-session-persistence --system-prompt ... --model ... --session-id <new>
---output-format json --json-schema ...`, input on stdin, `CHEAPER_RULE_COMPACT_CHILD=1` in the
+--output-format stream-json --verbose --json-schema ...`, input on stdin, `CHEAPER_RULE_COMPACT_CHILD=1` in the
 environment. The writer gets `writer.md`, `numbered.txt` and `word-for-word.json`; the reviewer gets
 `reviewer.md` only. The program sets each run's id, model and the judged copy's digest. A second
 reviewer runs only when something was put back after the first.
 
-A call is void (not built) when the reply is not JSON, holds no object answer, or names another
-model than the one asked. A non-zero exit, an error reply or a timeout (10 minutes) counts as the
-service being unavailable. A switch turned off ends the call's process group.
+A call is void (not built) when there is no result line, it holds no object answer, or any assistant
+message names another model than the one asked (or none does). A non-zero exit, an error reply or a
+timeout (10 minutes) counts as the service being unavailable. A switch turned off ends the call's
+process group.
 
-`unverified` until T009: where the real reply names the answering model (read: the `modelUsage` entry
-with the most output tokens, else `model`), and where the structured answer stands
-(`structured_output`, else `result`). No real call was made.
+The reply as the real program prints it (2.1.346 and 2.1.358, against a local stand-in model, T009):
+the structured answer is `structured_output` of the result line, `usage` there is in `input_tokens` /
+`output_tokens` form, and `modelUsage` is keyed by the model that was **asked for** even when the
+response named another. Only the assistant messages of `stream-json` carry the response's model, so
+the call uses that format. Until T009 the code read `modelUsage`, and an answer from another model
+passed. The program has also stayed alive for 30 to more than 100 seconds after printing its result
+(seen repeatedly in a new throwaway config folder; cause `unverified`), so 5 seconds after the result
+line the call ends the program and keeps the answer. Before, it waited out the 10 minutes and dropped
+a complete reply.
 
 The calls inherit the user's environment, so they use whatever login his `claude` uses. No key is
 added.

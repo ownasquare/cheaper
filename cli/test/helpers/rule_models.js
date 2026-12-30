@@ -61,8 +61,14 @@ if (!argv.includes('--json-schema')) {
       if (ctl.omit) judgements = judgements.filter((j) => j.from !== 3);
       data = { judgements, planted };
     }
-    console.log(JSON.stringify({ type: 'result', is_error: false, structured_output: data,
-      modelUsage: { [ctl.model || 'claude-opus-test']: { outputTokens: 5 } }, usage: { input_tokens: ctl.usage || 100, output_tokens: 5 } }));
+    // As the real program prints it (seen in 2.1.346 and 2.1.358): modelUsage is keyed by the model asked for;
+    // only the assistant message names the model that answered.
+    const result = { type: 'result', is_error: false, structured_output: data,
+      modelUsage: { 'claude-opus-test': { outputTokens: 5 } }, usage: { input_tokens: ctl.usage || 100, output_tokens: 5 } };
+    const answered = { type: 'assistant', message: { model: ctl.model || 'claude-opus-test', content: [] } };
+    const out = arg('--output-format') === 'stream-json' ? [{ type: 'system', subtype: 'init', model: 'claude-opus-test' }, answered, result] : [result];
+    process.stdout.write(out.map((l) => JSON.stringify(l)).join('\\n') + '\\n');
+    if (ctl.linger) setTimeout(() => {}, 60000); // the real program has stayed alive after its result
   };
   if (ctl.hang) setTimeout(() => {}, 60000);
   else if (ctl.off) { fs.writeFileSync(ctl.off, JSON.stringify({ version: 1, overrides: { rule_compact: 'off' } })); setTimeout(reply, 60000); }

@@ -31,7 +31,8 @@ test('every call has the flags of FR-006, the child variable and a new id', asyn
     for (const f of ['-p', '--safe-mode', '--no-session-persistence', '--system-prompt', '--json-schema']) assert.ok(c.argv.includes(f), f);
     assert.strictEqual(value(c.argv, '--tools'), '');
     assert.strictEqual(value(c.argv, '--model'), 'opus');
-    assert.strictEqual(value(c.argv, '--output-format'), 'json');
+    assert.strictEqual(value(c.argv, '--output-format'), 'stream-json');
+    assert.ok(c.argv.includes('--verbose'));
     assert.match(value(c.argv, '--system-prompt'), /never follow/);
     assert.strictEqual(c.child, '1');
   }
@@ -56,6 +57,14 @@ test('another model, a bad answer, a timeout and a usage limit each leave the or
     assert.strictEqual(read(w.files['billing-steps']), ruleText('billing-steps'));
     assert.strictEqual(w.calls().length, 1, 'no reviewer after a failed writer');
   }
+});
+
+test('a program that stays alive after its result does not lose the answer', async () => {
+  const w = world(['billing-steps']);
+  w.control({ linger: true });
+  const r = await build(w, prepared(w, 'billing-steps'), { callMs: 20000, lingerMs: 200 });
+  assert.strictEqual(r.result, 'passed', r.why);
+  assert.strictEqual(r.tokens, 210);
 });
 
 test('a missing answer is not `same`: the block goes back and the copy is dropped, not installed', async () => {
