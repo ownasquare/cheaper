@@ -105,6 +105,18 @@ def test_an_unreadable_store_is_off_also_with_a_blank_variable(store, monkeypatc
     assert both(store) == ("off", "off")
 
 
+def test_a_store_that_cannot_be_used_beats_the_variable(store, monkeypatch):
+    store.parent.mkdir(parents=True, exist_ok=True)
+    monkeypatch.setenv(ENV, "1")
+    for body in (b"{not json", b"null", b'{"version":2,"overrides":{}}', b'{"version":1,"overrides":[]}',
+                 b'{"version":1,"overrides":{},"x":"\xff"}'):
+        store.write_bytes(body)
+        assert both(store) == ("off", "off"), body
+    # Only this switch's own entry is wrong: the file is usable, and the variable stands.
+    store.write_text(json.dumps({"version": 1, "overrides": {ID: "maybe"}}))
+    assert both(store) == ("on", "on")
+
+
 def test_no_savings_profile_may_switch_it_on():
     assert F.PROFILE_TABLE.members, "non-vacuity"
     for name, members in F.PROFILE_TABLE.members.items():

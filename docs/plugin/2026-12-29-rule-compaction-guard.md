@@ -46,7 +46,11 @@ unreadable sources, a removal by hand, rules this project leaves out, and the so
 
 ## Switch
 `stateOf(id, env, default)`: kill switch `CHEAPER_LAYERS_DISABLE` (`rule_compact` only), stored choice, variable,
-Quality profile (off), default. A store that cannot be read is off unless the variable is set, as `advisorOn()` does.
+Quality profile (off), default. For `rule_compact`, a store that exists and cannot be used (unreadable, not UTF-8 JSON,
+another version, no `overrides` object) is off whatever the variable says (FR-001); `features.py` answers the same
+through `_OFF_WHEN_BROKEN`. The advisor still follows its variable there, as `advisorOn()` does. A store that is wrong
+only in this switch's own entry still follows the variable. `storeDoc()` is the one test of a usable store, and the CLI
+uses it before it writes a choice.
 For `rule_compact` a blank variable counts as unset; for the advisor it still reads off.
 `DEFAULT` is `true` since T008, the same as the registry row. T004's install still stores the choice.
 

@@ -14,7 +14,7 @@ const path = require('path');
 const { c } = require('./util');
 const { readJson } = require('./tool_diet');
 const core = require('./diet_core');
-const { globRe, placeFor, folderPlace, folderSource, ownsPlace, noteWritten } = require('../assets/plugin/hooks/rule_guard');
+const { globRe, placeFor, folderPlace, folderSource, ownsPlace, noteWritten, storeDoc } = require('../assets/plugin/hooks/rule_guard');
 
 const PLACES = 'cheaper-compact';
 const MAX_SOURCE = 256 * 1024;
@@ -450,8 +450,9 @@ const writeRecord = (p, m) => putFile(layout(p).manifest, `${JSON.stringify(m, n
 function readStore(p) {
   const r = readJson(p.features);
   if (!r.exists) return { ok: r.ok, doc: { version: 1, overrides: {} }, text: '' };
-  const good = r.ok && r.data.version === 1 && r.data.overrides && typeof r.data.overrides === 'object';
-  return { ok: Boolean(good), doc: r.data, text: r.text };
+  let good = false;
+  try { good = r.ok && Boolean(storeDoc(fs.readFileSync(p.features))); } catch { /* not UTF-8: not usable */ }
+  return { ok: good, doc: r.data, text: r.text };
 }
 
 function storeChoice(p, state) {

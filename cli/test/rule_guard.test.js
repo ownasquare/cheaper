@@ -254,13 +254,24 @@ test('the switch: one table for the two features', () => {
   assert.strictEqual(of({ CHEAPER_RULE_COMPACT: '0' }, false), true);
   store({ overrides: { rule_compact: 'maybe' } });
   assert.strictEqual(of({}, true), false, 'an unknown word');
+  for (const members of [null, []]) { // no profile to features.py, so none here
+    store({ profile: { id: 'quality', members } });
+    assert.strictEqual(of({}, true), true, JSON.stringify(members));
+  }
   store({ profile: { id: 'quality', members: {} } });
   assert.strictEqual(of({}, true), false);
   assert.strictEqual(of({ CHEAPER_RULE_COMPACT: '1' }, true), true);
   write(file, '{');
   assert.strictEqual(of({}, true), false);
-  // As features.py: a variable is above the hold that an unreadable store puts on.
-  assert.strictEqual(of({ CHEAPER_RULE_COMPACT: '1' }, true), true);
+  // As features.py: with a store that cannot be used, no variable switches rule compaction on.
+  const notUtf8 = Buffer.concat([Buffer.from('{"version":1,"overrides":{},"x":"'), Buffer.from([0xff]), Buffer.from('"}')]);
+  const broken = ['{', 'null', JSON.stringify({ version: 2, overrides: {} }), JSON.stringify({ version: 1, overrides: [] }), notUtf8];
+  for (const body of broken) {
+    write(file, body);
+    assert.strictEqual(of({}, true), false, String(body));
+    assert.strictEqual(of({ CHEAPER_RULE_COMPACT: '1' }, true), false, String(body));
+    assert.strictEqual(of({ CHEAPER_IDLE_ADVISOR: '1' }, true, 'idle_thread_advisor'), true, 'the other switch is as before');
+  }
 });
 
 // FR-016: what a project leaves out in its own settings. The pattern matches the copy too, the path does not.

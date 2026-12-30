@@ -20,17 +20,28 @@ function stateOf(id, env, def) {
   const value = id === 'rule_compact' && !String(env[VARIABLES[id]] || '').trim() ? undefined : env[VARIABLES[id]];
   const fromEnv = value === undefined ? null : TRUE.test(value.trim());
   const file = env.CHEAPER_FEATURES_FILE || path.join(os.homedir(), '.cheaper', 'features.json');
+  // A store that exists and cannot be used: rule compaction is off whatever the variable says (FR-001).
+  const unusable = id === 'rule_compact' ? false : fromEnv ?? false;
   try {
-    const doc = JSON.parse(fs.readFileSync(file, 'utf8'));
-    if (doc.version !== 1 || !doc.overrides || typeof doc.overrides !== 'object') return fromEnv ?? false;
+    const doc = storeDoc(fs.readFileSync(file));
+    if (!doc) return unusable;
     const chosen = doc.overrides[id];
     if (chosen === 'on' || chosen === 'off') return chosen === 'on';
     if (chosen !== undefined) return fromEnv ?? false;
-    const quality = doc.profile && doc.profile.id === 'quality' && typeof doc.profile.members === 'object';
+    const members = doc.profile && doc.profile.id === 'quality' ? doc.profile.members : null;
+    const quality = Boolean(members) && typeof members === 'object' && !Array.isArray(members); // as features.py
     return fromEnv ?? (!quality && def);
   } catch (e) {
-    return fromEnv ?? (e.code === 'ENOENT' && def);
+    return e.code === 'ENOENT' ? fromEnv ?? def : unusable;
   }
+}
+
+/** The feature store's document, or null when its shape cannot be used. Throws on bytes that are no UTF-8 JSON. */
+function storeDoc(bytes) {
+  // Fatal, as features.py: Node's own 'utf8' read would put a stand-in character for a bad byte and go on.
+  const doc = JSON.parse(new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(bytes));
+  const o = doc && doc.version === 1 ? doc.overrides : null;
+  return o && typeof o === 'object' && !Array.isArray(o) ? doc : null;
 }
 
 const sha = (bytes) => crypto.createHash('sha256').update(bytes).digest('hex');
@@ -254,7 +265,7 @@ function run({ configDir, env = process.env } = {}) {
   return result;
 }
 
-module.exports = { run, stateOf, DEFAULT, globRe, placeFor, folderPlace, folderSource, ownsPlace, noteWritten };
+module.exports = { run, stateOf, storeDoc, DEFAULT, globRe, placeFor, folderPlace, folderSource, ownsPlace, noteWritten };
 
 if (require.main === module) {
   try {

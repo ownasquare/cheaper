@@ -149,6 +149,7 @@ test('the switch: hook, guard and CLI give the same answer', async (t) => {
     [doc({ rule_compact: 'off' }), { CHEAPER_RULE_COMPACT: '1' }, false],
     [doc({ rule_compact: 'on' }), { CHEAPER_RULE_COMPACT: '0' }, true],
     [doc({ rule_compact: 'sideways' }), {}, false], ['{ broken', {}, false],
+    ['{ broken', { CHEAPER_RULE_COMPACT: '1' }, false], [JSON.stringify({ version: 1, overrides: [] }), {}, false],
     [doc({}, quality), {}, false], [doc({}, quality), { CHEAPER_RULE_COMPACT: 'yes' }, true],
   ];
   for (const [stored, vars, on] of table) {

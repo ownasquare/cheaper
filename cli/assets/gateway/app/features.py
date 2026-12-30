@@ -640,6 +640,8 @@ CLIENT_SIDE = frozenset({"idle_thread_advisor", "recon_notice", "full_read_notic
                          "plan_gate", "block_handover", "rule_diet", "mcp_diet", "rule_compact", "script_runner"})
 # Two-state plugin switches read as their hooks read them: the kill switch applies and a blank variable is no choice.
 _HOOK_READ_SWITCHES = frozenset({"rule_compact", "script_runner"})
+# Off while the store file as a whole cannot be used, above the environment too: it changes what the model reads.
+_OFF_WHEN_BROKEN = ("rule_compact",)
 
 # SAVINGS PROFILES (Speed / Balanced / Quality). The rule, the copy and the payload builder are pure and live in
 # profiles.py; the facts they read are the generated layer_class.py. This module owns what touches the world: the
@@ -741,14 +743,14 @@ def _read_doc(path: str) -> dict:
 
     `held` are the on-by-default features that must be treated as switched off, because the file may carry the
     operator's "off" for them and it cannot be read: the whole file is unreadable, or their own entry is invalid."""
-    empty = {"overrides": {}, "profile": None, "extras": {}, "error": None, "held": ()}
-    broken = dict(empty, held=_on_by_default())
+    empty = {"overrides": {}, "profile": None, "extras": {}, "error": None, "held": (), "broken": False}
+    broken = dict(empty, held=_on_by_default(), broken=True)     # the file as a whole cannot be used
     try:
         with open(path, "r", encoding="utf-8") as fh:
             raw = fh.read()
     except FileNotFoundError:
         return empty
-    except OSError as e:
+    except (OSError, UnicodeDecodeError) as e:
         return dict(broken, error=f"store unreadable: {e.__class__.__name__}")
     try:
         doc = json.loads(raw)
@@ -768,6 +770,7 @@ def _read_doc(path: str) -> dict:
         "extras": {k: v for k, v in doc.items() if k not in _OWN_KEYS},
         "error": f"store profile ignored: {problem}" if problem else None,
         "held": tuple(k for k in _on_by_default() if k in ov and not _valid(k, ov[k])),
+        "broken": False,
     }
 
 
@@ -813,9 +816,11 @@ def _snapshot(environ: Optional[Mapping[str, str]] = None, *, fresh: bool = Fals
             members = _effective_members(doc["profile"])
             c.update(path=path, at=now, overrides=doc["overrides"], error=doc["error"], profile=doc["profile"],
                      members=members, overlay={BY_ID[i].env: s for i, s in members.items()},
-                     hold={BY_ID[i].env: "off" for i in _held(doc)})
+                     hold={BY_ID[i].env: "off" for i in _held(doc)},
+                     veto={BY_ID[i].env: "off" for i in _OFF_WHEN_BROKEN if doc["broken"]})
         return {"overrides": dict(c["overrides"]), "error": c["error"], "profile": c.get("profile"),
-                "members": c.get("members") or {}, "overlay": c.get("overlay") or {}, "hold": c.get("hold") or {}}
+                "members": c.get("members") or {}, "overlay": c.get("overlay") or {}, "hold": c.get("hold") or {},
+                "veto": c.get("veto") or {}}
 
 
 def load_overrides(environ: Optional[Mapping[str, str]] = None, *, fresh: bool = False) -> tuple:
@@ -848,7 +853,7 @@ def effective_env(environ: Optional[Mapping[str, str]] = None) -> Mapping[str, s
     if not overrides and not hold and not profile_overlay:
         return base
     explicit = {BY_ID[k].env: v for k, v in overrides.items() if k in BY_ID}
-    return ChainMap(explicit, base, hold, profile_overlay)  # type: ignore[arg-type]
+    return ChainMap(explicit, snap["veto"], base, hold, profile_overlay)  # type: ignore[arg-type]
 
 
 def _write(path: str, overrides: dict, profile: Optional[dict] = None, extras: Optional[dict] = None) -> bool:
