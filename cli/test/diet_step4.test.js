@@ -822,17 +822,23 @@ test('step 2: uninstalling only the plugin restores the diets', () => {
 const USED = [R.call('mcp__parcel-tracker__find'), R.prose('see `ledger_export`')];
 
 for (const [name, mod] of DIETS) {
-  test('step 2: a history folder that cannot be listed makes no candidate, and what was seen there still counts: ' + name, { skip: cannotLock }, () => {
-    const p = withRule(R.rig(), 'shadow').project();
-    p.sessions(10);
-    const lane = path.dirname(p.write(path.join(p.folder + '--claude-worktrees-lane', 's.jsonl'), USED, 0));
-    const locked = () => {
-      fs.chmodSync(lane, 0);
-      try { return verdictOf(mod, p); } finally { fs.chmodSync(lane, 0o700); }
-    };
-    assert.equal(locked(), 'still reading');
-    assert.equal(verdictOf(mod, p), 'used');
-    assert.equal(locked(), 'used');
+  test('step 2: history that cannot be listed or read makes no candidate, and what was seen there still counts: ' + name, { skip: cannotLock }, () => {
+    // A folder that cannot be listed, one whose files cannot be looked at, and a transcript that cannot be opened.
+    for (const [what, mode] of [['folder', 0], ['folder', 0o400], ['file', 0]]) {
+      const p = withRule(R.rig(), 'shadow').project();
+      p.sessions(10);
+      const file = p.write(path.join(p.folder + '--claude-worktrees-lane', 's.jsonl'), USED, 0);
+      const target = what === 'file' ? file : path.dirname(file);
+      const locked = () => {
+        const open = fs.statSync(target).mode & 0o777;
+        fs.chmodSync(target, mode);
+        try { return verdictOf(mod, p); } finally { fs.chmodSync(target, open); }
+      };
+      const label = what + ' with mode ' + mode.toString(8);
+      assert.equal(locked(), 'still reading', label);
+      assert.equal(verdictOf(mod, p), 'used', label);
+      assert.equal(locked(), 'used', label);
+    }
   });
 }
 
@@ -850,7 +856,7 @@ for (const [name, mod] of DIETS) {
   });
 }
 
-test('step 2: a plugin\'s server is switched off by a deny entry', () => {
+test('step 2: a plugin\'s server is switched off by a deny entry, and keep takes its short name when only one has it', () => {
   const r = R.rig({ mode: 'on' });
   const kit = path.join(r.home, 'kit');
   r.put(path.join(r.claudeDir, 'settings.json'), { enabledPlugins: { 'kit@shelf': true } });
@@ -862,6 +868,13 @@ test('step 2: a plugin\'s server is switched off by a deny entry', () => {
   assert.deepEqual(read(p.file).permissions, { deny: ['mcp__plugin_kit_star-chart'] });
   M.restore(p.o);
   assert.equal(fs.existsSync(p.file), false);
+  M.sync(p.o);
+  assert.equal(M.keep('star chart', p.o).ok, true);
+  assert.equal(fs.existsSync(p.file), false);
+  assert.deepEqual(M.loadRecord(M.resolvePaths(p.o)).projects[p.dir].keep, ['plugin:kit:star-chart']);
+  p.session(60, [R.instructions('claude.ai Star Chart')], 0);
+  M.sync(p.o);
+  assert.match(M.keep('star chart', p.o).error, /no MCP server called star chart/, 'two servers have that name now');
 });
 
 test('step 2: an edit made just before the settings file is replaced is kept', () => {
