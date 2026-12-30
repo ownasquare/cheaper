@@ -125,39 +125,76 @@ of the three 016 files and of the text exception were read by name there: all pa
 
 ## D. `tasks.md`: does the doc or CI show what each "Done when" asks
 
-- [ ] T001 shared file, agent, exception
-- [ ] T002 plugin hook
-- [ ] T003 plugin version and texts
-- [ ] T004 plain install, uninstall, freshness, state listing
-- [ ] T005 registry row and release gate
-- [ ] T006 the union of the named tests on one merged commit
-- [ ] T007 the decide path is untouched
-- [ ] T008 live proof
-- [ ] T009 install on the owner's Mac
-- [ ] T010 desktop app (not this pass's; state only)
-- [ ] T011 npm (blocked: owner; state only)
+One rule for all: a box in `tasks.md` is ticked only where the doc or CI shows everything the task asks, its planted
+faults included. The result is a table at the end of `tasks.md`.
+
+- [x] T001 shared file, agent, exception
+  - Files landed, tests pass in CI, the doc has what, why, limits and rollback. Its three planted faults are in
+    `mutations.js` and have no recorded run: **left open for that line.**
+- [x] T002 plugin hook
+  - The same: tests pass in CI, two planted faults without a recorded run. **Left open for that line.**
+- [x] T003 plugin version and texts
+  - Its two tests pass in CI on the merged tree; it has no planted fault. **Ticked.**
+- [x] T004 plain install, uninstall, freshness, state listing
+  - Tests pass in CI; two planted faults without a recorded run. **Left open for that line.**
+- [x] T005 registry row and release gate
+  - Tests pass in CI. Its three faults belong to pytest, are not in `mutations.js`, and were checked by a probe in memory
+    during the max pass only. **Left open for that line.**
+- [x] T006 the union of the named tests on one merged commit
+  - CI at `fe175fcd` ran more than the union on one merged commit, with nothing red, so no baseline was needed.
+    **Ticked.**
+- [x] T007 the decide path is untouched
+  - In the doc at `c273741d`, repeated at `c6f778ba` with the control path. **Ticked.**
+- [x] T008 live proof
+  - **Open.** Done: the names as Claude Code lists them, the hand-off's wiring, the withdrawal after a resume and a run
+    through a sandbox gateway, all with a stand-in model; three runs of the helper by name. Not done: SC-001, the first
+    half of SC-003, a command longer than ten minutes, a real model after a plain install, the body since 0.5.32 as its
+    own file.
+- [x] T009 install on the owner's Mac
+  - **Open again** (F1): its readback is of plugin 0.5.26.
+- [x] T010 desktop app (not this pass's; state only)
+  - Open; nothing recorded.
+- [x] T011 npm (blocked: owner; state only)
+  - Open; waits on the owner's go-ahead and a login.
 
 ## E. Results in `docs/plugin/2026-12-29-script-runner.md`, each against what it covers
 
-- [ ] E1 first results section: gateway 485, CLI 444 of 445, browser test not run
-- [ ] E2 first results section: decide path, install on the owner's Mac, what was not done
-- [ ] E3 the profile fixture follow-up
-- [ ] E4 second session: CLI 150 of 150, screenshots
-- [ ] E5 second session: the helper run by name (three runs, model, first-call tokens)
-- [ ] E6 second session: what was not measured, and why
-- [ ] E7 max review section: the CI results it names
-- [ ] E8 max review section: the two tables seen with the real client and a stand-in model
-- [ ] E9 max review section: the one live run with the new steps handed over as rules
-- [ ] E10 the wiring runs with a stand-in model (six rows)
-- [ ] E11 the "Not verified" lists of the doc and of the spec, against the results above
+- [x] E1 first results section: gateway 485, CLI 444 of 445, browser test not run
+  - Runs of the named files at `c273741d`, before every review fix. Replaced as evidence by CI at `fe175fcd`, where the
+    whole suites ran, the browser test among them. The doc now gives those numbers.
+- [x] E2 first results section: decide path, install on the owner's Mac, what was not done
+  - Decide path: repeated, still true. The install: true for `c273741d` and out of date since (F1).
+- [x] E3 the profile fixture follow-up
+  - The two files are compared by `profile_cmd.test.js`, which passes in CI. Nothing in the product reads either.
+- [x] E4 second session: CLI 150 of 150, screenshots
+  - Three files; covered by CI since. The screenshots were not opened by this pass: the doc names no folder, and a
+    public repository cannot hold a private path. Recorded as not verified here.
+- [x] E5 second session: the helper run by name (three runs, model, first-call tokens)
+  - Covers SC-002 and SC-006 for the agent's body of 0.5.26 only; the doc said so nowhere (F2, fixed).
+- [x] E6 second session: what was not measured, and why
+  - True for SC-001 and SC-003. SC-004 was seen later; the sentence now says so (F2).
+- [x] E7 max review section: the CI results it names
+  - `aae67d14`, `ca34afd2` and `fe1d0755` were taken as that pass read them. This pass read `fe175fcd` and `c6f778ba`
+    itself, by test name.
+- [x] E8 max review section: the two tables seen with the real client and a stand-in model
+  - Not repeated. They agree with the source as read (the table of `step`, the agent's step 2). One row was seen again
+    here: a background command's log ends with its exit code.
+- [x] E9 max review section: the one live run with the new steps handed over as rules
+  - One run, and not the agent's own file; it carries SC-002 for the shipped body no further than "3 of 3 once" (F2).
+- [x] E10 the wiring runs with a stand-in model (six rows)
+  - Not repeated. They cover FR-001, FR-001a, SC-004 and two of the three orders of SC-005, and say themselves that
+    they do not cover SC-001 or SC-003.
+- [x] E11 the "Not verified" lists of the doc and of the spec, against the results above
+  - The doc's lists are right. The spec's had four lines with results since (F2, fixed), and lacked the installed copy
+    (F1), the body as its own file, and the `cd` (F5).
 
-## F. Close
+## Z. Close
 
-- [ ] F1 every finding fixed with source, test and doc in one commit, or listed with severity, place, failure and owner
-- [ ] F2 `tasks.md` boxes ticked where the evidence is, the open ones named with the reason
-- [ ] F3 `spec.md` Reviews table records this pass
-- [ ] F4 is the Warrior Army Core pass worth running for this spec: yes or no, with the reason
-- [ ] F5 everything on `origin/dev`, read back; this pass's worktree and branch removed
+- [ ] Z1 every finding fixed with source, test and doc in one commit, or listed with severity, place, failure and owner
+- [ ] Z2 `tasks.md` boxes ticked where the evidence is, the open ones named with the reason
+- [ ] Z3 `spec.md` Reviews table records this pass
+- [ ] Z4 is the Warrior Army Core pass worth running for this spec: yes or no, with the reason
+- [ ] Z5 everything on `origin/dev`, read back; this pass's worktree and branch removed
 
 ## Findings
 

@@ -1,6 +1,6 @@
 # Feature Specification: Script runs on the cheapest model
 
-**Feature**: `016-script-runs-cheapest` | **Created**: 2026-12-29 | **Status**: Built (T001 to T007); reviewed at high and at max effort 2026-12-30
+**Feature**: `016-script-runs-cheapest` | **Created**: 2026-12-29 | **Status**: Built (T001 to T007); reviewed at high effort, at max effort and by Fable 2026-12-30; not accepted yet (SC-001, SC-003 and SC-008 are open)
 **Input**: owner, 2026-12-29 (quoted under Why). Numbers and sources: [research.md](research.md).
 
 ## Who, what, when, where, how, why
@@ -80,7 +80,7 @@
 
 - **FR-001** Cheaper MUST ship the Claude Code agent `cheaper-script-runner`: `model: haiku`, `effort: low`, `tools: Bash, Read`, `omitClaudeMd: true`.
 - **FR-001a** The instruction MUST name the agent as that install lists it: `adaptive-model-router:cheaper-script-runner` from the plugin (Claude Code puts the plugin's name before a plugin agent), `cheaper-script-runner` after a plain install. One text, with the name as its only variable part.
-- **FR-002** The agent's body MUST say: run exactly the given commands in the given folder; start each one in the background of the shell tool with its longest time limit and add nothing to it, so that the whole output goes to a log outside the repository that ends with the command's own exit code, and nobody is asked for a permission that the command alone does not need; where the shell tool has no such option, call the command directly; wait for the end, also when it takes longer than one shell call, or answer UNKNOWN with the log path; read what is needed, and say so when only a part was read; answer PASS, FAIL, NOT RUN or UNKNOWN per command with exit code, counts, failing names, the first error lines as printed and the log path; PASS only for a run that reached its end with exit code 0 and no failure in its output; UNKNOWN for a log that has neither an exit code nor a final summary; never diagnose, never edit a file, never retry in a loop, never report as passed something not read.
+- **FR-002** The agent's body MUST say: run exactly the given commands in the given folder; start each one in the background of the shell tool with its longest time limit and add nothing to it apart from a `cd` to the given folder, so that the whole output goes to a log outside the repository that ends with the command's own exit code, and nobody is asked for a permission that the command alone does not need; where the shell tool has no such option, call the command directly; wait for the end, also when it takes longer than one shell call, or answer UNKNOWN with the log path; read what is needed, and say so when only a part was read; answer PASS, FAIL, NOT RUN or UNKNOWN per command with exit code, counts, failing names, the first error lines as printed and the log path; PASS only for a run that reached its end with exit code 0 and no failure in its output; UNKNOWN for a log that has neither an exit code nor a final summary; never diagnose, never edit a file, never retry in a loop, never report as passed something not read.
 - **FR-003** The agent's description MUST NOT ask to be chosen by itself: it is used when Cheaper's script-runner line is in the session or the user asks. This is what makes "off" real while the file stays installed.
 - **FR-004** The instruction MUST be at most 800 characters and MUST say: hand over script runs and readback; give exact commands and folder; pass on any rule the run must follow; do not also run or read them; keep it here when the output is under about 8 KB, when already on the cheapest tier, when no agent can be started, when the command does not end by itself, or when the user's instructions name another agent for it; a failure comes back to this session to find and fix; nothing that already runs without a model is handed to one.
 - **FR-005** "Cheapest" MUST NOT be a versioned model id in plugin files. The agent uses the alias `haiku`; a test MUST tie it to the price catalog: `representative.anthropic.cheap` is of the haiku family, and no other Anthropic model that may be routed to has a lower input or output price.
@@ -110,7 +110,7 @@
 
 | Harness | This version | Evidence |
 |---|---|---|
-| Claude Code | full | agent fields and model order read in its documentation; a live run is task T008 |
+| Claude Code | full | agent fields and model order read in its documentation; the hand-off, the helper's tools and its tier seen with the real client and a stand-in model; a model that chooses to hand off is task T008 |
 | Codex | none | custom agents exist in its documentation; which cheap id an account may use, and switching text off at once, are `unverified` |
 | Gemini CLI | none | agents documented; not installed here, `unverified` |
 | Cursor | none claimed | documentation says it also reads `~/.claude/agents`; what `haiku` means there is `unverified` |
@@ -171,17 +171,21 @@ Every task in [tasks.md](tasks.md) is ticked or listed as blocked with its owner
 | Author's own analysis, 2026-12-29 | [analyze.md](analyze.md) |
 | High review, 2026-12-30, by a reviewer who did not write the spec (Claude Opus 5.6, high) | ran on `224eec41`, source read at `789c2a48` and `e823240b`; findings and fixes in [reviews/high-checklist.md](reviews/high-checklist.md). It read documents and source; it ran no test and no live session |
 | Max review after the first build, 2026-12-30, by a reviewer who wrote neither the spec nor the code (Claude Opus 5.6, max) | ran on `400c09ba`; findings and fixes in [reviews/max-checklist.md](reviews/max-checklist.md). It ran no test suite itself. The CLI and the gateway tests passed in CI at `aae67d14`, with its fixes in; not run when this was written: [reviews/mutations.js](reviews/mutations.js) |
-| Fable review, Warrior pass | **not run**; they belong to the coordinating thread |
+| Fable review of the gap between spec, source and results, 2026-12-30, by a reviewer who wrote neither and is not the max reviewer (Claude Fable 5.2) | ran on `c6f778ba`; findings F1 to F7 and their fixes in [reviews/fable-checklist.md](reviews/fable-checklist.md). It ran no test suite and no live session; CI was read by test name at `fe175fcd`. Open after it: the installed copy is older than the max review's fixes (F1), and SC-001 and half of SC-003 have no result |
+| Warrior pass | **not run**. The Fable review advises against it for this spec, with the reason in its checklist (line Z4); the coordinating thread decides |
 
 ## Not verified
 
-- No live hand-off was run; all savings are calculated from list prices.
-- The helper's real start-up size. A measuring script had printed no result when this was written.
+- No session with a real model has chosen to hand off, with the switch on or off (SC-001, SC-003). The hand-off itself was seen with the real client and a stand-in model: the helper's request went out on the Haiku tier with the tools Bash and Read and without the user's instruction files, also through a sandbox gateway. All savings are calculated from list prices.
+- The helper's start-up size with the body that ships: 6,264 input tokens were measured with the body of plugin 0.5.26, which was 1,130 bytes shorter.
+- The agent's body since 0.5.32 as its own file. Its steps ran once, handed over as rules. The shell tool's own description tells a model not to poll the log of a background run, and the body tells the helper to wait in a loop; what a helper does with both has not been seen.
+- Whether a `cd` in front of a command changes what permission is asked for (FR-002).
 - Behaviour on Bedrock, Google Cloud and Foundry. `haiku` is Haiku 4.5 there, which Claude Code's documentation does not list among the models with effort levels; what `effort: low` then does is not stated.
 - `omitClaudeMd` on Claude Code older than 2.1.271 (the documented first version; an unknown field is documented as ignored, so the helper would start large there).
-- Whether Bash and Read are in the smaller tool set that the documentation gives background agents, and how a permission question of the helper looks in practice (T008).
+- How a permission question of the helper looks in a session that a person watches (T008). The helper's request held Bash and Read in the wiring runs, and the max review saw, without a window, which ways of calling a command ask for a permission.
 - A resumed session keeps its session id, and the start hook runs inside an agent when that agent's context is compacted, with the session's id and an `agent_id`. Both were seen in Claude Code 2.1.346 without a window (headless); the desktop app, an interactive terminal and older versions were not tested. The withdrawal after a resume rests on the first, FR-008's last sentence on the second.
 - A plugin switched on or off for one project only: the standalone hook reads the user settings, so such a project can get two lines or none. Known limit.
-- A session whose requests go through the Cheaper gateway: T008 also makes one such run, or lists it as not run.
+- A session with a real model whose requests go through the Cheaper gateway. With a stand-in model, both helper requests left a sandbox gateway on the Haiku tier.
+- The copy installed on the owner's Mac holds none of the max review's fixes: it was plugin 0.5.26 on 2026-12-30, when the source was 0.5.36. T009 has to be repeated.
 - Whether another tool that reads Claude Code's settings file (Grok does) runs the plain-install hook and shows the instruction there.
 - That the desktop app starts. The Linux CI runs on `dev` that were red on 2026-12-29 were green at `fe1d0755`; why they had been red was not looked into here.
