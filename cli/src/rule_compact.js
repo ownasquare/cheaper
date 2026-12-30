@@ -487,6 +487,9 @@ function idle(opts) {
   return Boolean(release);
 }
 
+// FR-018: the line `off` leaves for a day goes at the next look or command after it.
+const sweep = (opts) => sweepNote(paths(opts || {}), (opts || {}).now || Date.now());
+
 // Every config folder that holds a set (FR-018a: an uninstall takes back all of them).
 function setDirs(opts) {
   const p = paths(opts || {});
@@ -1349,4 +1352,4 @@ function run(argv, opts) {
   process.exitCode = 1;
 }
 
-module.exports = { proveSwap, idle, exclusionsOf, managedFileOf, lost, upkeep, setDirs, run, preflight, status, compare, refusal, loadedFiles, install, off, settle, selfCheck, restore: restoreAll, drop, folderBroken, renderStatus };
+module.exports = { sweep, proveSwap, idle, exclusionsOf, managedFileOf, lost, upkeep, setDirs, run, preflight, status, compare, refusal, loadedFiles, install, off, settle, selfCheck, restore: restoreAll, drop, folderBroken, renderStatus };

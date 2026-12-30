@@ -65,3 +65,6 @@ originals stayed excluded. Now:
 - `uninstall` goes through every config folder in the list.
 
 Tests: `rule_compact_install.test.js`, `rule_compact_uninstall.test.js`, `rule_watch.test.js`.
+
+The line `off` leaves for a day now goes at the next look or `cheaper` command after that day (max review M15); test in
+`rule_watch.test.js`.

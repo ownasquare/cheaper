@@ -87,7 +87,7 @@ function literals(text) {
   };
   take(/`([^`\n]+)`/g, 'code', (m, g) => g[0]);
   take(/\bhttps?:\/\/[^\s)>\]"']+/g, 'url', (m) => m.replace(/[.,;:]+$/, ''));
-  take(/(?:~|\.{1,2})?\/?(?:[A-Za-z0-9_.@-]+\/)+[A-Za-z0-9_.@-]*|(?<![A-Za-z0-9_])[A-Za-z0-9_-]+\.(?:md|js|json|py|sh|toml|yaml|yml|txt|csv|env)\b|(?<![\w.])\/[A-Za-z0-9_.-]{2,}/g,
+  take(/(?:~|\.{1,2})?\/?(?:[A-Za-z0-9_.@-]+\/)+[A-Za-z0-9_.@-]*|(?<![\w.-])\.env(?:\.[A-Za-z0-9_-]+)*|(?<![A-Za-z0-9_])[A-Za-z0-9_-]+(?:\.[A-Za-z0-9_-]+)*\.(?:md|js|mjs|cjs|jsx|ts|tsx|json|py|sh|toml|yaml|yml|txt|csv|env)(?:\.(?:backup|bak|example|local|dev|prod))*\b|(?<![\w.])\/[A-Za-z0-9_.-]{2,}/g,
     'path', (m) => m.replace(/\.+$/, ''));
   take(/(?<=^|[\s(])--?[A-Za-z][\w-]*/g, 'flag');
   take(DATE_RE, 'date');
@@ -108,6 +108,13 @@ const CLASSES = {
 };
 
 const plain = (text) => text.replace(/[’]/g, "'").replace(/n't\b/gi, ' not');
+// FR-011: a line with one of these is a requirement, whatever a writer calls it, so it is never only linked.
+const STRONG = /\b(?:never|must|always|required|shall|do not|ask first|only|except|unless|forbidden|mandatory)\b/i;
+const binding = (text) => {
+  const lit = literals(text);
+  return STRONG.test(plain(text)) || directions(text).size > 0 || lit.flag.length > 0 || lit.code.length > 0;
+};
+
 const classesOf = (text) => new Set(Object.keys(CLASSES).filter((k) => CLASSES[k].test(plain(text))));
 
 // A comparison word beside a number keeps its direction.
@@ -197,6 +204,9 @@ function check(opts) {
       if (!Array.isArray(e.at)) { add(e.how === 'moved' ? 'repetition_elsewhere' : 'bad_entry', { line: e.from }); continue; }
       const [a, b] = e.at;
       if (!Number.isInteger(a) || !Number.isInteger(b) || a < 1 || b < a || b > out.length) { add('range_outside', { line: e.from }); continue; }
+    }
+    if (e.how === 'moved' && e.why !== 'repetition') {
+      for (const n of lines) if (binding(src[n - 1])) add('moved_requirement', { line: n });
     }
     valid.push({ e, lines });
   }

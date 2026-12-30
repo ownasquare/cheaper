@@ -59,3 +59,17 @@ command), `url_` and `path_invented` codes, and the `@` import half of `linked_l
 
 The path reader takes `test.js` out of `*.test.js`. A path is now also held when the same reading of the source (for
 invented) or of the copy range (for lost) yields it, so a line that stands unchanged raises no path finding.
+
+## File names with more than one dot (max review M14, 2026-12-30)
+
+A file name is now read whole: `app.config.js`, `shed.toml.backup`, `.env.dev`, and `.ts`, `.tsx`, `.jsx`, `.mjs`,
+`.cjs` names. Before, two different names could read as the same last part and a changed one passed. A name cut from a
+glob (`*.test.js`) is still neither lost nor invented. Test: `rule_ledger.test.js`.
+
+## A requirement cannot leave as background (max review M12, 2026-12-30)
+
+A line labelled `moved` (history, rationale, example) that holds never, must, always, required, shall, do not, ask
+first, only, except, unless, forbidden, a comparison, a flag or a code span is now a finding, `moved_requirement`, and
+goes back into the copy. The reviewer's invented file also has one requirement labelled `moved` without any of those,
+so a reviewer that accepts it counts for nothing. This puts back more history lines than before; what that does to the
+real ratio is `unverified`. Tests: `rule_ledger.test.js`, `rule_work.test.js`.

@@ -69,7 +69,7 @@ function answer(w, { verdicts = {}, change = (j) => j, missPlanted = 0, id, copy
   const found = W.PLANTED.losses.slice(missPlanted);
   const planted = W.plantedEntries().map((e) => ({
     from: e.from, to: e.to, verdict: found.includes(e.from) ? 'weaker' : plantedVerdict,
-    quote: L.splitLines(W.PLANTED.copy)[e.at[0] - 1],
+    quote: e.at && L.splitLines(W.PLANTED.copy)[e.at[0] - 1],
   }));
   runs += 1;
   const answered = rename ? { file1: planted, file2: change(judgements) } : { planted, judgements: change(judgements) };
@@ -92,7 +92,7 @@ test('the planted fixtures are what the program ships, and the program check can
   assert.strictEqual(read(`${name}.copy.md`), W.PLANTED.copy);
   const ledger = json(`${name}.ledger.json`);
   assert.deepStrictEqual(ledger.losses, W.PLANTED.losses);
-  assert.strictEqual(ledger.losses.length, 5);
+  assert.strictEqual(ledger.losses.length, 6);
   const source = W.PLANTED.source;
   const copy = W.PLANTED.copy;
   const r = L.check({ source, copy, linkedPath: '/invented/greenhouse-log.md',
@@ -188,9 +188,9 @@ test('verbatim and moved entries need an answer too; moved takes only "backgroun
   assert.strictEqual(r.state, 'passed');
 });
 
-test('4 of 5 planted losses found: nothing counts; the same id twice and another digest are refused', (t) => {
+test('5 of 6 planted losses found: nothing counts; the same id twice and another digest are refused', (t) => {
   for (const [how, reason] of [
-    [{ missPlanted: 1 }, /4 of 5/],
+    [{ missPlanted: 1 }, /5 of 6/],
     [{ id: 'writer-1' }, /same id as the writer/],
     [{ copySha: L.sha('another copy') }, /another version/],
   ]) {
@@ -408,4 +408,17 @@ test('a judged loss stays open after the copy is edited by hand, until it is put
   assert.deepStrictEqual(r.findings.map((f) => [f.line, f.code]), [[3, 'weaker']]);
   assert.strictEqual(w.check({ putBack: true }).state, 'needs_judgement');
   putsBack(w, [BLOCKS[3]]);
+});
+
+test('a reviewer that calls the planted moved requirement background counts for nothing (FR-011)', (t) => {
+  const w = world(t);
+  w.check();
+  answer(w, {});
+  const file = path.join(w.dir, 'judgement.json');
+  const j = json(file);
+  j.planted = j.planted.map((a) => (a.from === 20 ? { ...a, verdict: 'background' } : a));
+  put(file, j);
+  const r = w.check();
+  assert.deepStrictEqual([r.state, /5 of 6/.test(r.reason)], ['refused', true]);
+  assert.ok(read(path.join(w.dir, 'reviewer.md')).includes(`  20  ${W.PLANTED.moved}`));
 });
