@@ -7,39 +7,72 @@
 - **Not touched:** source, tests, `spec.md`. The only file this review writes is this one.
 - **How to resume:** start at the first unticked line. Redo a ticked line only if its file changed after `7f70d19f`.
 - **Findings** are numbered `M1`, `M2`, ... and ranked in the last section. `probe` means run, `reading` means read only.
+- **Line numbers** are those of `7f70d19f`. One later commit changed a reviewed source: `b371365f` (T015), read, no finding; it
+  moves `rule_compact.js` after line 996 by four.
 
 ## A. Documents
 
-- [ ] A1 `spec.md`: every FR, SC and edge case read; which ones the changes since the high review touch
-- [ ] A2 `tasks.md`: each ticked task names its files, test and done condition, and the code exists
-- [ ] A3 `blind-spots.md` and `reviews/high-review-checklist.md`: what was already found, what was left open
-- [ ] A4 `reviews/mutations.js`: which lines it holds, and whether the lines still exist in the source
+- [x] A1 `spec.md`: every FR, SC and edge case read; which ones the changes since the high review touch
+  - Read at `b371365f`. The code does something else than the text in: FR-003 (M5, M13), FR-014 (M10), FR-016 "can lose
+    nothing" (M1), FR-018 "for a day" (M15), FR-018a (M2, M13), FR-027 "never another key" (M4) and its day limit (M7, M11),
+    SC-008 (M17), and three edge cases: removed by hand (M2, M8), hooks off after an install (M3), a synced config folder (M2).
+  - Still `unverified`, as the spec says itself: SC-005, SC-006, SC-007, the desktop app window, Cowork, Linux.
+- [x] A2 `tasks.md`: each ticked task names its files, test and done condition, and the code exists
+  - Every task names files, test and done condition, and the files of all built tasks exist. T001 to T005, T008, T010 and T013
+    are on `dev` and not ticked; `handoff.md` says to tick them only after their done conditions were checked (M18).
+- [x] A3 `blind-spots.md` and `reviews/high-review-checklist.md`: what was already found, what was left open
+  - The high review's open point 5, hooks switched off while a set is loaded, is still open and worse than written there (M3).
+  - Two answers in `blind-spots.md` do not hold. "`off` during a build": not for a build by hand (M8). "Uninstall during a
+    build": the marker exists only during the install's self-check, not during the model calls of the run (M6).
+- [x] A4 `reviews/mutations.js`: which lines it holds, and whether the lines still exist in the source
+  - 10 planted faults; all 10 anchors exist at `7f70d19f` (checked with `--check`, no suite was run). None of them stands in
+    code of T010, `dc65c070` or a later fix. Worth a row each: the managed file in the guard's exclusions, the check
+    before the first call, the marker of an uninstall, the notice as proof of the plugin.
 
 ## B. Changes since the earlier reviews
 
-- [ ] B1 `77f2a066` FR-011: `rule_work.js`, `rule_writer.js` (quote of 8, planted sound lines, `file1`/`file2` keys)
-- [ ] B2 `4772befe` T010: `rule_compact.js` project and folder rule files, report only until seen
-- [ ] B3 `4772befe` T010: `rule_guard.js` project and folder part
-- [ ] B4 `4772befe` T010: `rule_watch.js` part, and `rule_compact_folder.test.js`
-- [ ] B5 `dc65c070`: profile off stores nothing, uninstall during install, Windows, no API key in automatic calls
-- [ ] B6 `2564d810`: `uninstall.js` restores before the command goes; `uninstall_cli_compact.test.js`
+- [x] B1 `77f2a066` FR-011: `rule_work.js`, `rule_writer.js` (quote of 8, planted sound lines, `file1`/`file2` keys)
+  - Reading and probe. The quote of 8 characters, the 3 of 7 sound entries, the key names `file1` and `file2` and the older
+    names are built as the spec says, and the test of each can fail. One gap: M12.
+- [x] B2 `4772befe` T010: `rule_compact.js` project and folder rule files, report only until seen
+  - Reading, no finding. While `FOLDER_SWAP` is `false`, a project or folder file is reported and never written (C6).
+- [x] B3 `4772befe` T010: `rule_guard.js` project and folder part
+  - Reading, no finding. This part acts only on record entries marked `folder`, and nothing that ships writes one.
+- [x] B4 `4772befe` T010: `rule_watch.js` part, and `rule_compact_folder.test.js`
+  - Reading, no finding. The folder tests turn the option on, so they hold code that does not run yet. One test
+    (`rule_compact_folder.test.js:193`) holds the shipped default.
+- [x] B5 `dc65c070`: profile off stores nothing, uninstall during install, Windows, no API key in automatic calls
+  - Reading and probe. A profile's off stores nothing, Windows refuses, an uninstall during the self-check ends the install: built,
+    and the tests can fail. Gaps: M4 (what a call inherits besides the two dropped keys), M6 and M8.
+- [x] B6 `2564d810`: `uninstall.js` restores before the command goes; `uninstall_cli_compact.test.js`
+  - Reading and probe. Both new tests can fail. The rule asks only for `manifest.json`, so a set without its record passes it
+    with exit 0 while the originals stay excluded (M2).
 - [x] B7 `8fafedc6`, `67e798eb` (T014): `rule_diet.js` and compaction keep each other's exclusions
   - Reading, no finding. Original and copy are written, kept and removed under one name (`diet_core.js:425-431,446-449`). A
     record of compaction that is unreadable or has no usable `sources` keeps the copies on record (`rule_diet.js:345-353`).
     The copies' folder is skipped when rules are listed (`rule_diet.js:80`), so a copy is never judged as a rule and its
     signals are not counted twice. `67e798eb` is tests only. The tests write real settings files and count the writes.
-- [ ] B8 `893b8fc4`: unusable feature store is off in guard, `describe()` and `features.py`
-- [ ] B9 `5f51a029`: no model call when the install would refuse; `off()` split
-- [ ] B10 `d9591577`: work folders pruned, switch shown in status, nothing built once the plugin is gone
-- [ ] B11 `74511042`: notice floor, other harness files named
-- [ ] B12 `360becb6`: guard reads managed exclusions and brace patterns
+- [x] B8 `893b8fc4`: unusable feature store is off in guard, `describe()` and `features.py`
+  - Reading and probe, no finding beyond the three hand-made files under C4.
+- [x] B9 `5f51a029`: no model call when the install would refuse; `off()` split
+  - Reading and probe. The check before the first call leaves out two things the install refuses later: a file that is not
+    Cheaper's in the places folder, and the self-check. Both are then paid for again every day (M7).
+- [x] B10 `d9591577`: work folders pruned, switch shown in status, nothing built once the plugin is gone
+  - Reading. Low: files go one by one by their own age, so a work folder that a person still uses can lose `numbered.txt` and
+    keep `copy.md` (the document says so). `pluginGone` knows one marketplace id (`rule_watch.js:97-104`).
+- [x] B11 `74511042`: notice floor, other harness files named
+  - Reading, no finding of its own. The notice that it changes is the one of M5.
+- [x] B12 `360becb6`: guard reads managed exclusions and brace patterns
+  - Reading and probes with the real program. `{a,b}` works in `claudeMdExcludes`, which FR-016 lists as open. `+(a)` works there
+    too, and the guard does not read it (Low). The guard asks only "original left out, copy not"; the opposite is M1.
 - [x] B13 `c770f028`: a path cut from a glob in `rule_ledger.js`
   - K9 confirmed by probe (`check` before and after the commit, same input): the fix opened a hole. `app.config.js` changed
     to `web.config.js`, and `billing.test.js` to `gateway.test.js`, gave `path_lost, path_invented` before and give nothing
     now. Controls: `app.js` to `web.js` is found before and after; an unchanged `app.config.js` was refused before and passes now.
   - Older gaps, the same before and after: `wrangler.toml.backup` to `wrangler.toml`, `.env.dev` to `.env.prod` and
     `worker.ts` to `server.ts` give nothing outside a code span. In a code span every one of these is found.
-- [ ] B14 `56faa437`: a record written by a command is no proof of a removed plugin
+- [x] B14 `56faa437`: a record written by a command is no proof of a removed plugin
+  - Reading, no finding. A shown notice is now the only proof that the plugin was ever there; the document says what that misses.
 
 ## C. Questions to look hardest at
 
