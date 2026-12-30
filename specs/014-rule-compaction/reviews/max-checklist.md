@@ -58,7 +58,13 @@
     (`rule_watch.js:235` compares a store that `rule_compact.js:971` has already overwritten).
   - N3 (new) confirmed: the user takes Cheaper's entries out by hand while an automatic run builds the second of three
     files. The same run writes the exclusion and the hook again, no `off` is stored and the next look says `nothing`.
-- [ ] C4 The off switch and an unreadable, missing or odd store: guard, hook, CLI and gateway give one answer
+- [x] C4 The off switch and an unreadable, missing or odd store: guard, hook, CLI and gateway give one answer
+  - Probe: 41 stores and environments, each asked of the guard, the CLI, the plugin hook and `describe()`. 38 agree. The
+    other three are hand-made files where the feature itself is off and only the Features listing is wrong: `"version": true`
+    and a `NaN` in the file (listing says on), and JSON nested 100,000 deep (`RecursionError`, the listing fails). Low:
+    `features.py:755-759` catches `ValueError` only and compares `True != 1`.
+  - K12 (low): a version 2 store that holds `off` still starts the restore (`rule_watch.js:67`), while FR-002 says an
+    unusable store leaves the set in place. Nothing is lost by it.
 - [ ] C5 Tokens spent without consent: every path that starts a model call, and every gate in front of it
 - [x] C6 Project files: what is swapped, in which settings file, and what git then shows or commits
   - Reading, no finding. `FOLDER_SWAP` is `false` (`rule_compact.js:23`) and only a test option turns it on, so 014 writes
@@ -66,7 +72,13 @@
     the config folder or `~/.cheaper`. The one project write is 013's `.claude/settings.local.json`, which now also holds the
     copy's absolute path. It is refused when git tracks the file or does not ignore it (`diet_core.js:299-304`).
 - [ ] C7 New tests: could each one fail? Mocks, empty sets, wording-only assertions, unreachable branches
-- [ ] C8 Settings file handling: symlink, mode, comments, unknown keys, concurrent writer, empty or broken JSON
+- [x] C8 Settings file handling: symlink, mode, comments, unknown keys, concurrent writer, empty or broken JSON
+  - Probe: 14 shapes, install then restore. Comments, a byte order mark and an empty file are refused before any call and stay
+    untouched. In the other 11 the data is the same afterwards.
+  - K13 (low): the bytes are not, for an array on one line, a one-line file, CRLF, escaped letters, `1.0`, a key twice and a
+    number above 2^53 (which is then rounded in the file). SC-008 promises byte-identical. The backup holds the old bytes.
+  - Reading: a symlinked file or folder is refused, the mode is kept, a file that changed since it was read is not written
+    over (`diet_core.js:317-333`), and only recorded entries are removed.
 - [ ] C9 Meaning: what the ledger, the judge and the self-check still let through after FR-007 and FR-011 changes
 - [ ] C10 Privacy: no rule text, account detail or spend in records, logs, docs or tests (the repository is public)
 
@@ -88,6 +100,20 @@ Not ranked yet. Confirmed so far, by the ids used below:
   `settings.json` reached a second machine with the same home path. Then neither text loads, nothing says so, and no command
   finds or repairs it. `spec.md` says of a synced config folder "too much, nothing lost"; that holds only where the paths differ.
 - **K9 (probe)** see B13.
+- **K2 (probe, also with the real program)** The place of the user's `CLAUDE.md` is `rules/cheaper-compact/CLAUDE.md`, so an
+  exclusion that covers the rules folder covers it, and does not cover the original. Real `claude` 2.1.346, throwaway home,
+  marker words: a project with `<config>/rules/**` or `**/.claude/rules/**` in `claudeMdExcludes` loads the user's `CLAUDE.md`
+  without compaction and **neither original nor copy with it**. The guard says nothing (`rule_guard.js:275` handles only the
+  opposite case), `status` says "can be swapped", and with the pattern in the user's own settings the file is installed and
+  lost in every project. The self-check cannot see it: it runs without the user's exclusions. FR-016 says that a pattern "can
+  lose nothing".
+- **K8 (probe)** A line added to a copy is gone at the next session start: overwritten with the checked copy, kept nowhere, nothing
+  said to the model or in `fellBack`. `off` deletes it the same way. The copy is the file a session names as its rule
+  file, so "add this to my rules" is likely to land there, and its first line does not say that edits are lost. FR-014
+  asks for the source's text and a message when a place was altered.
+- **K11 (probe)** After `off` the line "A session opened before this must read these files now: ..." stays in the rules folder
+  for ever: a line 40 days old survives a look, a command, a guard run and `status`. Every later session loads it. FR-018
+  says one day.
 - **K1, K6, K7, N3 (probe)** see C3.
 - **K5 (probe)** `cheaper uninstall`, also with `gateway --purge`, while a writer call of an automatic run is open: it exits 0 with
   "leftover files removed". The run goes on, makes two more model calls and installs the next file: exclusion and hook are
