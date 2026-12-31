@@ -409,9 +409,16 @@ async function sync(opts) {
     if (RC.settle(rcOptions(x)).removed) return no('removed_by_hand');
     if (stored(x.p) === 'off') return { ...no('restored'), restore: RC.off(rcOptions(x)) };
     const kept = RC.upkeep(rcOptions(x));
-    if (kept.hooksOff) return { ...no('hooks_off'), restore: kept };
+    if (kept.hooksOff) {
+      if (!kept.ok) writeState(x, { ...readState(x), lookAt: x.now() }); // could not restore: again in an hour
+      return { ...no('hooks_off'), restore: kept };
+    }
   }
-  if (!switchOn(x)) return no('off');
+  if (!switchOn(x)) {
+    // The look of a loaded set counts for the hour, or every command would start one.
+    if (manifestOf(x.p)) writeState(x, { ...readState(x), lookAt: x.now() });
+    return no('off');
+  }
   if (x.o.auto && x.now() - readState(x).lookAt < HOUR) return no('looked');
   fs.mkdirSync(x.dir, { recursive: true, mode: 0o700 });
   const release = core.tryLock(x.lockFile, LOCK_STALE_MS);
@@ -470,11 +477,13 @@ function afterCommand(command, opts) {
   const lost = require('./rule_compact').lost(rcOptions(x));
   if (gone && !manifestOf(x.p) && !lost) return false;
   if (lost && x.now() - readState(x).lookAt < HOUR) return false;
-  const off = lost || (stored(x.p) === 'off' && Boolean(manifestOf(x.p)));
-  if (!off) {
-    if (!switchOn(x)) return false;
+  const installed = Boolean(manifestOf(x.p));
+  if (!lost && !(installed && stored(x.p) === 'off')) {
+    // A loaded set is looked after whatever the switch and the notice say: restoring it, finishing a stopped install
+    // and seeing hooks switched off are not building, and the look builds nothing without them.
     const state = readState(x);
-    if (!allowed(x, state) || x.now() - state.lookAt < HOUR) return false;
+    if (!installed && !(switchOn(x) && allowed(x, state))) return false;
+    if (x.now() - state.lookAt < HOUR) return false;
   }
   const bin = path.join(__dirname, '..', 'bin', 'cheaper.js');
   const args = [bin, 'rules', 'compact', 'sync', '--auto', ...(gone ? ['--no-build'] : []), '--project', x.p.root];

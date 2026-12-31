@@ -191,7 +191,39 @@ test('the child variable starts no look and writes nothing', async () => {
     byDefault(w);
     later(w, 2 * HOUR);
     w.o.defaultOn = false;
-    assert.strictEqual(WATCH.afterCommand('status', w.o), false, 'off starts nothing');
+    fs.rmSync(path.join(w.claude, 'cheaper-rules'), { recursive: true, force: true });
+    fs.rmSync(path.join(w.dir, '..', 'rule-compact-sets'), { recursive: true, force: true });
+    put(w.settings, '{}');
+    assert.strictEqual(WATCH.afterCommand('status', w.o), false, 'off with no loaded set starts nothing');
+  } finally {
+    WATCH.SYNC.start = start;
+  }
+});
+
+// F4: a set built by hand before any notice, or with the switch off, is still looked after.
+test('a command starts the look for a loaded set whatever the switch and the notice say (FR-018)', async () => {
+  const hooksOff = (w) => put(w.settings, JSON.stringify({ ...JSON.parse(read(w.settings)), disableAllHooks: true }));
+  const cases = [
+    ['no notice', () => {}, 'no_notice'],
+    ['no notice, hooks switched off', hooksOff, 'hooks_off'],
+    ['off by a variable', (w) => { w.env.CHEAPER_RULE_COMPACT = '0'; }, 'off'],
+  ];
+  const start = WATCH.SYNC.start;
+  const started = [];
+  WATCH.SYNC.start = (command, args) => started.push(args.slice(1));
+  try {
+    for (const [label, arrange, why] of cases) {
+      const w = world();
+      byDefault(w);
+      await WATCH.build([w.files['billing-steps']], w.o);
+      arrange(w);
+      later(w, 2 * HOUR);
+      assert.strictEqual(WATCH.afterCommand('status', w.o), true, label);
+      const calls = w.calls().length;
+      assert.strictEqual((await WATCH.run(started.pop().slice(2), { ...w.o })).why, why, label);
+      assert.strictEqual(w.calls().length, calls, `${label}: nothing is built`);
+      assert.strictEqual(WATCH.afterCommand('status', w.o), false, `${label}: once an hour`);
+    }
   } finally {
     WATCH.SYNC.start = start;
   }

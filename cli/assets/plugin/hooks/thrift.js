@@ -424,7 +424,8 @@ function ruleCompact(now) {
   const installed = fs.existsSync(path.join(claudeHome(), 'cheaper-rules', 'manifest.json'));
   const state = readJson(compactFile('watch.json'), {}) || {};
   const due = !(now - (state.lookAt || 0) < HOUR_MS);
-  if (!on) return { ...none, look: due && installed && stored === 'off' };
+  // A loaded set is looked after even while the switch is off: that look builds nothing.
+  if (!on) return { ...none, look: due && installed };
 
   const stampFile = path.join(stateDir(), 'rule-compact.json');
   const stamp = readJson(stampFile, {}) || {};

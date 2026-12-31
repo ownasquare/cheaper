@@ -141,6 +141,16 @@ test('a stored off with a loaded set starts the look that restores it', (t) => {
   assert.deepStrictEqual(w.started, [['rules', 'compact', 'sync', '--auto', '--project', w.project]]);
 });
 
+test('with the switch off a loaded set still starts the hourly look; without one, nothing does', (t) => {
+  const w = hooked(t);
+  process.env.CHEAPER_RULE_COMPACT = '0';
+  w.start();
+  assert.deepStrictEqual(w.started, []);
+  put(path.join(w.claude, 'cheaper-rules', 'manifest.json'), '{}');
+  assert.strictEqual(told(w.start()), '');
+  assert.deepStrictEqual(w.started, [['rules', 'compact', 'sync', '--auto', '--project', w.project]]);
+});
+
 test('the switch: hook, guard and CLI give the same answer', async (t) => {
   const w = hooked(t);
   const doc = (o, extra) => JSON.stringify({ version: 1, overrides: o, ...extra });

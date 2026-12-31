@@ -112,8 +112,12 @@ State in `~/.cheaper/rule-compact/`: `watch.json` (stamps, digests, waits, skipp
 - after automatic runs: each file with bytes before and after or why not, and the tokens.
 
 The look is started at most once an hour (`lookAt` in `watch.json`). When a diet run is due the hook adds `--compact`
-(and `--noticed`) to it, so one session start starts one process. A stored `off` with a loaded set starts the look, which
-restores. Nothing is started at a prompt or in a child of our own model calls. Not said in notices yet: files of other
+(and `--noticed`) to it, so one session start starts one process. With a set loaded the look is started whatever the
+switch says, by the hook and after a `cheaper` command, and the command does so before any notice too: it restores after
+a stored `off` or with hooks switched off and finishes a stopped install, and it builds nothing while the switch or the
+notice says no. Before the Fable review a set built by hand had no look, and `status` promised one. Tests:
+`rule_watch.test.js`, "starts the look for a loaded set"; `rule_compact_hook.test.js`, "with the switch off a loaded set".
+Nothing is started at a prompt or in a child of our own model calls. Not said in notices yet: files of other
 harnesses (FR-020). The switch table of T007 covers the hook, the guard and the CLI; the Features listing
 (`describe()`) got its `rule_compact` row in T008 (`test_rule_compact_feature.py`). Test: `cli/test/rule_compact_hook.test.js`.
 
@@ -170,7 +174,7 @@ not recognised unless the settings still name it as switched off.
   look without a call. A build by hand always writes a new copy.
 - A call that is cut off or answers badly and has no usage line counts an estimate against the day's limit.
 - A call that used its whole time is `too_slow`: that file rests for a day and the run goes on. No file starts with
-  less time left in the run than one call may take; a call cut short by the end of the run is `stopped`.
+  less time left in the run than one call may take (since the Fable review no call does, see "The look and the run").
 
 Tests: `rule_watch.test.js`, `rule_writer.test.js`. Whether a large real file needs 10 minutes is `unverified`.
 
