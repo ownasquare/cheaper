@@ -36,11 +36,15 @@ SAFETY RULES (each is a test)
   atomically and is mode 0600.
 * Free versus paid gating is NOT decided here. The billing contract belongs to `cheaper-web`
   (board hard rule 3); `tier` stays `None` until it is ratified.
+* A feature whose scorecard row failed the safety check is locked (spec 002, T056): `on` is refused, a profile leaves
+  it out and an `on` from the environment or an older choice runs as off. `shadow` stays allowed. No scorecard data, or
+  data that cannot be used, means no lock. See docs/feature-toggles/2026-12-30-safety-lock.md.
 """
 
 from __future__ import annotations
 
 import json
+import logging
 import os
 import tempfile
 import threading
@@ -686,6 +690,98 @@ if PROFILE_ERROR is None:
 
 
 # ----------------------------------------------------------------------------------------
+# The safety lock (spec 002, T056)
+# ----------------------------------------------------------------------------------------
+
+SCORECARD_DATA = os.path.join(os.path.dirname(os.path.abspath(__file__)), "scorecard_data.json")
+_LOCKED: tuple = (None, 0.0, None, frozenset())       # (path, checked at, file stamp, locked ids)
+
+
+def scorecard_rows(path: str) -> list:
+    """The rows of the scorecard data file. Nothing when the file is absent.
+
+    ASSUMED LAYOUT (the file is written by `scripts/scorecard/build.py`, T053, which is not built yet):
+    `{"rows": [ScorecardRow, ...]}`, each row with `feature`, `dimensions` and `locked` as in data-model.md.
+    Raises for a file that is there and cannot be used; `locked_features` is the caller that must not."""
+    try:
+        with open(path, "r", encoding="utf-8") as fh:
+            doc = json.load(fh)
+    except FileNotFoundError:
+        return []
+    rows = doc.get("rows") if isinstance(doc, dict) else None
+    if not isinstance(rows, list):
+        raise ValueError("no rows list")
+    return [r for r in rows if isinstance(r, dict) and isinstance(r.get("feature"), str)]
+
+
+def locked_features() -> frozenset:
+    """Ids that may not be switched on. Never raises. Looked at again after CACHE_TTL_S, read again only when the file
+    changed, so the request path does not parse it."""
+    global _LOCKED
+    path, now = SCORECARD_DATA, time.monotonic()
+    seen_path, at, stamp, ids = _LOCKED
+    if seen_path == path and now - at < CACHE_TTL_S:
+        return ids
+    try:
+        st = os.stat(path)
+        new_stamp = (st.st_mtime_ns, st.st_size, st.st_ino)
+    except OSError:
+        new_stamp = None
+    if seen_path != path or new_stamp is None or new_stamp != stamp:
+        try:
+            rows, ids = scorecard_rows(path), frozenset()
+            if rows:
+                import scorecard                        # lazy: only needed where there are rows to judge
+                ids = frozenset(r["feature"] for r in rows if scorecard.is_locked(r))
+        except Exception as e:                          # fail open: a bad data file never breaks a request
+            ids = frozenset()
+            if isinstance(e, OSError):
+                new_stamp = None                        # may pass by itself: no stamp, tried again at the next look
+            logging.getLogger("cheaper.features").warning(
+                "scorecard data unusable (%s): no safety lock applies", e.__class__.__name__)
+    _LOCKED = (path, now, new_stamp, ids)
+    return ids
+
+
+def lock_reason(feature_id: str) -> Optional[str]:
+    """The sentence for refusing `on`, or None."""
+    if feature_id not in locked_features():
+        return None
+    import scorecard
+    return scorecard.LOCK_REASON
+
+
+def _with_locks(env: Mapping[str, str]) -> Mapping[str, str]:
+    """`env`, with every locked feature that would act held at `shadow` (if that was asked) or `off`. `env` itself when
+    there is nothing to hold. Only features the gateway reads per request: one read at start, or by a plugin hook, does
+    not take its setting from here, and the listing must not claim it is off."""
+    forced = {}
+    for fid in locked_features():
+        f = BY_ID.get(fid)
+        if f is None or not f.live or "on" not in f.states or fid in CLIENT_SIDE:
+            continue
+        asked = str(env.get(f.env, _catalog.DEFAULTS.get(fid, f.default))).strip().lower()
+        kept = "shadow" if asked == "shadow" and "shadow" in f.states else "off"
+        if asked != kept:
+            forced[f.env] = kept
+    if not forced:
+        return env
+    # new_child keeps the layers of a ChainMap apart: `_state_of` walks them one by one.
+    return env.new_child(forced) if isinstance(env, ChainMap) else ChainMap(forced, env)  # type: ignore[arg-type]
+
+
+def _profile_table(locked: frozenset):
+    """PROFILE_TABLE without the locked features, so that no surface offers to apply one."""
+    if not locked:
+        return PROFILE_TABLE
+    t = PROFILE_TABLE
+    return _dc.replace(
+        t, members={p: {i: s for i, s in v.items() if i not in locked} for p, v in t.members.items()},
+        waiting={p: [i for i in v if i not in locked] for p, v in t.waiting.items()},
+        capped={p: [i for i in v if i not in locked] for p, v in t.capped.items()})
+
+
+# ----------------------------------------------------------------------------------------
 # The store
 # ----------------------------------------------------------------------------------------
 
@@ -790,7 +886,7 @@ def _effective_members(stored: Optional[dict]) -> dict:
     (same state) and with what is valid today, so a profile can only LOSE members silently; a table that grew shows
     as "ready to apply" and is never applied by itself. With none stored: nothing, unless the owner turned
     AUTO_APPLY_DEFAULT_BALANCED on (it ships off, so an upgrade changes no behaviour)."""
-    table = PROFILE_TABLE.members
+    table = _profile_table(locked_features()).members
     if stored is None:
         if not _profiles.AUTO_APPLY_DEFAULT_BALANCED:
             return {}
@@ -843,6 +939,7 @@ def load_profile(environ: Optional[Mapping[str, str]] = None, *, fresh: bool = F
 def effective_env(environ: Optional[Mapping[str, str]] = None) -> Mapping[str, str]:
     """The process environment with the operator's choices around it. Never raises.
 
+    Above everything here sits the safety lock (`_with_locks`): it only ever holds a locked feature back.
     Precedence, strongest first: the kill switch (read from the base environment, never in any overlay) > the
     per-request header (applied in layer_kit.layer_mode) > an explicit per-feature override > the process
     environment (any value, even garbage or an empty string, which reads as off; except that a store file that
@@ -854,12 +951,12 @@ def effective_env(environ: Optional[Mapping[str, str]] = None) -> Mapping[str, s
     try:
         snap = _snapshot(base)
     except Exception:
-        return ChainMap({}, base, {BY_ID[i].env: "off" for i in _on_by_default()})  # type: ignore[arg-type]
+        return _with_locks(ChainMap({}, base, {BY_ID[i].env: "off" for i in _on_by_default()}))  # type: ignore[arg-type]
     overrides, hold, profile_overlay = snap["overrides"], snap["hold"], snap["overlay"]
     if not overrides and not hold and not profile_overlay:
-        return base
+        return _with_locks(base)
     explicit = {BY_ID[k].env: v for k, v in overrides.items() if k in BY_ID}
-    return ChainMap(explicit, snap["veto"], base, hold, profile_overlay)  # type: ignore[arg-type]
+    return _with_locks(ChainMap(explicit, snap["veto"], base, hold, profile_overlay))  # type: ignore[arg-type]
 
 
 def _write(path: str, overrides: dict, profile: Optional[dict] = None, extras: Optional[dict] = None) -> bool:
@@ -930,7 +1027,7 @@ def set_state(feature_id: str, state: str, environ: Optional[Mapping[str, str]] 
     """Write one override. Returns (True, None) or (False, error_code).
 
     error_code is one of: unknown_feature, bad_state, not_wired, needs_restart,
-    store_unwritable."""
+    failed_safety (`on` for a locked feature; `lock_reason` has the sentence), store_unwritable."""
     f = BY_ID.get(feature_id)
     if f is None:
         return False, "unknown_feature"
@@ -940,6 +1037,8 @@ def set_state(feature_id: str, state: str, environ: Optional[Mapping[str, str]] 
         return False, "needs_restart"
     if state not in f.states:
         return False, "bad_state"
+    if state == "on" and feature_id in locked_features():
+        return False, "failed_safety"
 
     seen: dict = {}
 
@@ -998,7 +1097,8 @@ def apply_profile(profile_id: Any, environ: Optional[Mapping[str, str]] = None) 
                 return _SKIP
             doc["profile"] = None
         else:
-            members = {i: s for i, s in PROFILE_TABLE.members[profile_id].items() if _member_ok(i, s)}
+            table = _profile_table(locked_features()).members
+            members = {i: s for i, s in table[profile_id].items() if _member_ok(i, s)}
             doc["profile"] = {"id": profile_id, "applied_at": int(time.time()),
                               "table_rev": _profiles.table_rev(members), "members": members}
         after = _effective_members(doc["profile"])
@@ -1055,6 +1155,7 @@ def describe(environ: Optional[Mapping[str, str]] = None) -> dict:
     ov, err, members = snap["overrides"], snap["error"], snap["members"]
     env = effective_env(base)
     killed = _truthy(base.get(KILL_ENV))
+    locked_ids = locked_features()
     out = []
     decided = {}
     for f in FEATURES:
@@ -1077,11 +1178,16 @@ def describe(environ: Optional[Mapping[str, str]] = None) -> dict:
             "locked_by": locked, "proof": f.proof, "docs": f.docs, "tier": f.tier,
             "profile_state": members.get(f.id),
         })
+        if f.id in locked_ids:      # only on locked rows, so a listing with no lock is what it was
+            out[-1]["lock_reason"] = lock_reason(f.id)
     problem = err if err and err.startswith("store profile") else None
+    stored = snap["profile"]
+    if stored and locked_ids:       # a locked member is neither applied nor "ready to remove"
+        stored = dict(stored, members={i: s for i, s in stored["members"].items() if i not in locked_ids})
     try:
-        profile = _profiles.build_view(PROFILE_TABLE, getattr(_layer_class, "CLASS", None) or {}, stored=snap["profile"],
-                                       effective=members, rows=decided, kill=killed, error=problem or PROFILE_ERROR,
-                                       breaker_off=_breaker_off(members))
+        profile = _profiles.build_view(_profile_table(locked_ids), getattr(_layer_class, "CLASS", None) or {},
+                                       stored=stored, effective=members, rows=decided, kill=killed,
+                                       error=problem or PROFILE_ERROR, breaker_off=_breaker_off(members))
     except Exception as e:      # the listing must never fail because of the profile: clients hide an incomplete object
         profile = {"version": 1, "error": "profile view unavailable: " + e.__class__.__name__}
     return {"features": out, "store": {"path": store_path(base), "error": err},
