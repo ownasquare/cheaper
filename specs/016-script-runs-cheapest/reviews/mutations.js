@@ -15,6 +15,7 @@ const INSTALL = 'cli/src/install.js';
 const shared = 'cli/test/script_rule.test.js';
 const plugin = 'cli/test/script_rule_hook.test.js';
 const install = 'cli/test/script_rule_install.test.js';
+const handover = 'cli/test/block_handover.test.js';
 
 // [name, file, [[from, to], ...], tests]
 const LIST = [
@@ -41,6 +42,8 @@ const LIST = [
   ['M13 the plugin does not name the switch', PLUGIN, [['; the script_runner switch turns that off', '']], [plugin]],
   ['M14 a resume after a withdrawal gives it at the start', RULE, [["    if (on && told === false && event.source === 'resume') return { give: '', told };\n", '']], [shared, plugin]],
   ['M15 a damaged byte in the features file passes as a character', RULE, [['fatal: true', 'fatal: false']], [shared]],
+  ['M16 a compaction inside an agent uses up the block rule', HOOK, [['  if (!ev.agent_id) st.handoverTold =', '  st.handoverTold =']], [handover]],
+  ['M16 an agent is given the block rule', HOOK, [['!inAgent && switches().block_handover', 'switches().block_handover']], [handover]],
 ];
 
 const run = (files) => {
@@ -55,7 +58,7 @@ const run = (files) => {
 const check = process.argv.includes('--check');
 let bad = 0;
 if (!check) {
-  const clean = run([shared, plugin, install]);
+  const clean = run([shared, plugin, install, handover]);
   console.log(`without a fault  [${clean.total} tests, ${clean.red.length} red] ${clean.red.join(' | ')}`);
   if (!clean.total || clean.red.length) { console.log('stopped: the tests must pass first'); process.exit(1); }
 }

@@ -123,3 +123,11 @@ real `~/.cheaper/features.json` hash was the same before and after. The desktop 
 auto mode refused the archive step. Now the old chat tells you it can be archived. Tests after merging dev: the handover,
 tagline, loss-text and gateway feature tests pass; two hook tests fail identically on dev `a4d12cec` without this change
 (`off with nothing on record ...` and `no network or write-outside code ...`, from the spec 013 merge).
+
+## Inside an agent (016 max review M16, 2026-12-30)
+
+Claude Code runs the start hook again after a compaction, also inside an agent of the session; that event carries an
+`agent_id`. Such an event now gets no block rule and leaves the session's record of having been told as it was, so the
+rule still reaches the session at its next prompt. Before, the agent was told to start a new session and end, and the
+session counted as told. Test: `block_handover.test.js`; planted faults in
+`specs/016-script-runs-cheapest/reviews/mutations.js`. Not tried in a live session.
