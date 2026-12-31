@@ -104,6 +104,10 @@ test('a variable name added in plain text is a finding; one the source holds is 
   for (const honest of ['Send invoice with INVOICE_TOKEN from HOME.', 'Send invoice with $INVOICE_TOKEN from ${HOME}.']) {
     assert.deepStrictEqual(codes(line, honest), [], honest);
   }
+  // A line that did not change raises nothing, however the name is written.
+  for (const same of ['Use process.env.FOO_BAR now.', 'Read `docs/FOO_BAR.md` first.', 'Pass a-FOO_BAR and MY.FOO_BAR=1 to $FOO_BAR/x.']) {
+    assert.deepStrictEqual(codes(same, same), [], same);
+  }
 });
 
 test('`status` says that an installed source is swapped, also before a session has recorded what loaded', async () => {
