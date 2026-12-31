@@ -329,7 +329,11 @@ of 132 passed. The planted faults had not run when this was written.
 ## Clean-install acceptance (T009), 2026-12-31
 
 `tests/e2e/acceptance` at `bacc2f25` (plugin 0.5.47, the M11 fix in it), on a remote Mac with the installed Google Chrome:
-9 passed, 0 failed, 15 skipped. The data and auth checks run in one of the four browser projects and skip in the other
-three, by design. It installs from the source tree into a throwaway home; it does not test the copy on the owner's Mac.
+9 passed, 0 failed, 15 skipped. All 15 are by design, from the two `test.skip` lines of
+`install-and-prove.accept.js`: four data checks and one auth check run in `desktop-light` only (5 tests × the 3 other
+projects). The dashboard check, the only one that draws the page, ran and passed in all four projects (light and dark,
+desktop and phone). The bare-link page is opened in `desktop-light` only, so it is not shown in the other three. This
+suite checks nothing about the script runner, its hooks, its agent or the Features tab, and its screenshots were not
+opened. It installs from the source tree into a throwaway home; it does not test the copy on the owner's Mac.
 An earlier run on that machine failed because the variable that picks Chrome did not reach it (`heavy-run --env` passes it).
 
