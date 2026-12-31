@@ -229,6 +229,42 @@ test('a command starts the look for a loaded set whatever the switch and the not
   }
 });
 
+// F5 (FR-014): through the guard and a restore, not the helper alone.
+test('an edit made in a copy is kept and named by the guard, and a restore keeps one too', async () => {
+  const w = world(['billing-steps', 'tone-notes']);
+  await sync(w);
+  const RC = require('../src/rule_compact');
+  const place = w.place('billing-steps');
+  const copy = read(place);
+  const kept = () => fs.readdirSync(guard.editedDir(w.claude)).map((n) => read(path.join(guard.editedDir(w.claude), n)));
+  fs.writeFileSync(place, `${copy}My first line.\n`);
+  const { line } = guard.run({ configDir: w.claude, env: { ...w.env, CHEAPER_FEATURES_FILE: w.features, CLAUDE_PROJECT_DIR: w.project } });
+  assert.match(line, /an edit made in a copy was set aside/);
+  assert.ok(line.includes(guard.editedDir(w.claude)), line);
+  assert.deepStrictEqual(kept(), [`${copy}My first line.\n`]);
+  assert.strictEqual(read(place), copy, 'the place is the copy again');
+  fs.writeFileSync(place, `${copy}My second line.\n`);
+  assert.strictEqual(RC.restore(w.o).ok, true);
+  assert.deepStrictEqual(kept().sort(), [`${copy}My first line.\n`, `${copy}My second line.\n`]);
+});
+
+// F6 (FR-015): the hook runs a guard that has no record. It ends well, so the `echo` stays silent: it must speak itself.
+test('a guard run as the hook with its record gone says what the echo says', async () => {
+  const { execSync } = require('child_process');
+  const w = world();
+  await sync(w);
+  const hook = JSON.parse(read(w.settings)).hooks.SessionStart[0].hooks[0].command;
+  const run = () => execSync(hook, {
+    encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], env: { ...w.env, HOME: w.home, CHEAPER_FEATURES_FILE: w.features },
+  });
+  assert.doesNotMatch(run(), /did not run/);
+  fs.rmSync(path.join(w.claude, 'cheaper-rules', 'manifest.json'));
+  const said = run();
+  assert.strictEqual(said.trim(), guard.notRun(w.settings));
+  fs.rmSync(path.join(w.claude, 'cheaper-rules', 'guard.js'));
+  assert.strictEqual(run().trim(), said.trim());
+});
+
 test('with the plugin gone nothing new is built, and a loaded set is still looked after', async () => {
   const w = world();
   assert.strictEqual((await sync(w)).ran, true);

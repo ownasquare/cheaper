@@ -91,7 +91,15 @@ A session names the copy as its rule file, so "add this to my rules" can land th
 restore writes over or removes a copy that holds bytes Cheaper never wrote, they are kept in
 `<config>/cheaper-rules-edited/<key>.<digest>.md`, which `uninstall` does not remove. The guard tells the model which
 kept file and its source and leaves the change to the user; `status` lists the folder while it holds anything. Each copy's first line says it is a copy and not
-to edit it. Nothing moves the text into the source by itself. Test: `rule_guard.test.js`.
+to edit it. Nothing moves the text into the source by itself. Tests: `rule_guard.test.js` (which bytes count as an
+edit) and `rule_watch.test.js`, "named by the guard" (through the guard and a restore, Fable review F5).
 
 One limit: a place last written by a guard from before this change has no `written/<key>` record, so an earlier
 fallback text there is kept as if it were an edit. Nothing is lost by it.
+
+## No record beside the guard (Fable review F6, 2026-12-30)
+
+The hook entry ends in `|| echo`, which speaks only when the guard fails. With `manifest.json` deleted and the guard
+still there, the hook ended well and said nothing, so an edited source went unnoticed until a look. Run as the hook, a
+guard with no record beside it now prints the sentence of the `echo` (`notRun()`, used for both). The function `run()`
+still says nothing without a record: the CLI calls it. Test: `rule_watch.test.js`, "with its record gone".

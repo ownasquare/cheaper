@@ -158,6 +158,10 @@ function manifestOf(root) {
   }
 }
 
+/** What the model is told when the check did not run; the hook entry's `echo` says the same. */
+const notRun = (settingsFile) => 'Cheaper rule compaction: its check did not run. '
+  + `Read now every file that claudeMdExcludes names in ${settingsFile}.`;
+
 /** The hook entry without the `echo` that speaks when the guard cannot run: the part that says it is Cheaper's. */
 const hookBase = (command) => String(command).split(' || ')[0];
 
@@ -373,12 +377,16 @@ function run({ configDir, env = process.env, managedFile = MANAGED } = {}) {
 }
 
 module.exports = {
-  hookBase, run, stateOf, storeDoc, sourceRefusal, HARNESS_FILES, DEFAULT, globRe, placeFor, folderPlace, folderSource, ownsPlace, noteWritten, keepEdit, editedDir };
+  hookBase, notRun, run, stateOf, storeDoc, sourceRefusal, HARNESS_FILES, DEFAULT, globRe, placeFor, folderPlace, folderSource, ownsPlace, noteWritten, keepEdit, editedDir };
 
 if (require.main === module) {
   try {
     // The installed copy lies in <config>/cheaper-rules/, which names the config folder.
-    const { line } = run({ configDir: path.dirname(__dirname) });
+    const configDir = path.dirname(__dirname);
+    // Run as the hook with no record beside it, nothing can be checked: without this line it would end well and say
+    // nothing, and the `echo` would not speak either.
+    const line = fs.existsSync(path.join(__dirname, 'manifest.json'))
+      ? run({ configDir }).line : notRun(path.join(configDir, 'settings.json'));
     if (line) process.stdout.write(`${line}\n`);
   } catch {
     // A hook never breaks a session.

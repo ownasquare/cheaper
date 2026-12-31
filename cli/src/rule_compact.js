@@ -14,7 +14,7 @@ const path = require('path');
 const { c } = require('./util');
 const { readJson } = require('./tool_diet');
 const core = require('./diet_core');
-const { globRe, placeFor, folderPlace, folderSource, ownsPlace, noteWritten, keepEdit, editedDir, storeDoc, sourceRefusal, hookBase } = require('../assets/plugin/hooks/rule_guard');
+const { globRe, placeFor, folderPlace, folderSource, ownsPlace, noteWritten, keepEdit, editedDir, storeDoc, sourceRefusal, hookBase, notRun } = require('../assets/plugin/hooks/rule_guard');
 
 const PLACES = 'cheaper-compact';
 const TARGET = 0.34;              // proposed (FR-021)
@@ -413,8 +413,7 @@ const layout = (p) => {
 };
 const note = (p) => path.join(layout(p).places, NOTE);
 // The `echo` speaks when the guard cannot run at all (no `node`, or the folder gone): the model is then told to read.
-const hookCommand = (p) => `node "${layout(p).guard}" || echo "Cheaper rule compaction: its check did not run. `
-  + `Read now every file that claudeMdExcludes names in ${layout(p).settings}."`;
+const hookCommand = (p) => `node "${layout(p).guard}" || echo "${notRun(layout(p).settings)}"`;
 const isOurs = (command, hook) => Boolean(command) && hookBase(command) === hookBase(hook);
 const placeKey = (p, file) => path.relative(p.claudeDir, file).split(path.sep).join('/').replace(/\.md$/, '');
 const sha = (x) => require('crypto').createHash('sha256').update(x).digest('hex');
