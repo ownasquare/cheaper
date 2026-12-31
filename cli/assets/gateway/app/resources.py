@@ -12,6 +12,7 @@ function catches what goes wrong.
     stop()                                 once, when it stops
     note_request()                         once per request, inside the request's scope
     note_level(event)                      when the back-off level changes
+    level_events()                         after start, for `backoff.restore`
 """
 from __future__ import annotations
 
@@ -304,11 +305,19 @@ class Recorder:
             self._noted[{"key": 1, "subscription": 2}.get(kind, 3)] += 1
 
     def note_level(self, event: dict) -> None:
-        row = (int(_number(event.get("ts")) or self.clock()), _number(event.get("from")), _number(event.get("to")),
+        row = (int(_number(event.get("ts")) or self.clock()), _number(event.get("from")), _number(event.get("to")),  # INTEGER columns
                str(event.get("limit") or "")[:64] or None, _number(event.get("value")),
                str(event.get("by") or "auto")[:32])
         with self._counter:  # written at the next round: the caller may be the event loop
             self._levels = self._levels[-99:] + [row]
+
+    def level_events(self, since_ms: float = 0) -> list:
+        """The rows of the `level` table, oldest first, in the shape `backoff.restore` takes."""
+        with self._lock:
+            rows = self._open().execute(
+                'SELECT ts, "from", "to", "limit", value, "by" FROM level WHERE ts >= ? ORDER BY ts, rowid',
+                (int(since_ms),)).fetchall()
+        return [dict(zip(("ts", "from", "to", "limit", "value", "by"), row)) for row in rows]
 
     def _write_levels(self) -> None:
         with self._counter:
@@ -740,6 +749,18 @@ def note_request() -> None:
             recorder.note_request()
         except Exception as err:  # noqa: BLE001
             recorder._fail("note_request", err)
+
+
+def level_events(since_ms: float = 0) -> list:
+    """For `backoff.restore` at start: the recorded level changes, or [] without a recorder or a readable file."""
+    recorder = _recorder
+    if recorder is None:
+        return []
+    try:
+        return recorder.level_events(since_ms)
+    except Exception as err:  # noqa: BLE001
+        recorder._fail("level_events", err)
+        return []
 
 
 def note_level(event: dict) -> None:

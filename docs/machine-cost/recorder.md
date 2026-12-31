@@ -55,7 +55,11 @@ tests: `cli/assets/gateway/tests/test_resources.py`.
 | `resources.start(*, level_of=None, on_sample=None, interval=60.0)` | once, in the app's lifespan. `level_of` defaults to `backoff.level`; without that module the level is 0 |
 | `resources.stop()` | once, at a clean stop |
 | `resources.note_request()` | once for each request that goes to a provider, **inside its request scope**. Without this call the four figures "paused" and "kind of login" stay null; with calls on only some paths they do not add up to `requests` |
-| `resources.note_level(event)` | when the level changes: `{"from", "to", "limit", "value", "by", "ts"}` |
+| `resources.note_level(event)` | when the level changes: `{"from", "to", "limit", "value", "by", "ts"}`, the events `backoff` returns. Written at the next minute or at `stop()` |
+| `resources.level_events(since_ms=0)` | after `start`, to give `backoff.restore` the recorded changes |
+
+`on_sample` is not what `backoff.observe` takes (`{ts, values: {limit id: figure}, requests_10m, pressure}`): the
+figures per limit are not made by the recorder. Whoever wires the back-off (T042 or a later task) has to build them.
 
 None of them raises. A request only adds to counters: it never waits for the file. `on_sample(sample)` runs on the
 recorder's thread once a minute: `{ts, requests, wait_s, wait_p95_ms, level, after_sleep, primary, roles: {role:

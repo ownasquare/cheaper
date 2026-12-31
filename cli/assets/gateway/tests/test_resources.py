@@ -329,6 +329,8 @@ def test_a_level_change_is_kept(world):
     rec.tick(hourly=False)
     assert world.rows('SELECT "from", "to", "limit", value, "by" FROM level') == [
         (0, 1, "wait_p95_ms", 250.0, "auto")]
+    assert rec.level_events() == [
+        {"ts": int(world.wall), "from": 0, "to": 1, "limit": "wait_p95_ms", "value": 250.0, "by": "auto"}]
 
 
 def test_a_clean_stop_truncates_the_log_of_each_sqlite_store(world):
