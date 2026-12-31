@@ -125,6 +125,16 @@ def test_the_focus_ring_is_outside_the_face_in_the_text_colour_so_it_shows_on_th
         assert t.lower() != g.lower(), f"{layer}: the ring colour equals the selected face colour"
 
 
+def test_the_switched_off_faces_are_dimmed_by_tokens_and_stay_readable_in_every_layer():
+    for sel in ('.sp[data-sp-on="false"] .sp-face', '.sp[data-sp-on="false"] .sp-in:checked + .sp-face'):
+        body = _sp(sel)
+        assert "color:var(--muted)" in body and "background:var(--bg)" in body, f"{sel}: {body}"
+    mutes, grounds = _tokens("muted")[:4], _tokens("bg")[:4]
+    assert len(mutes) == len(grounds) == 4
+    for layer, m, g in zip(LAYERS, mutes, grounds):
+        assert _ratio(m, g) >= 4.5, f"{layer}: --muted {m} on --bg {g} is {_ratio(m, g):.2f}:1"
+
+
 def test_the_profile_control_never_dims_with_opacity_and_never_transitions_a_colour():
     for sel, body in _sp_rules():
         assert "opacity" not in body, f"{sel}: a dimmed control drops its text below 4.5:1"

@@ -169,7 +169,7 @@ not part of it, and when a switched-on feature does nothing; at most 1400 charac
 (`profiles.COPY`); clients print them and compute nothing.
 
 `PUT /api/v1/features/profile` (token plus `x-cheaper-admin: 1`) with `{"profile": "speed"|"balanced"|"quality"}` applies, `{"profile":
-null}` clears. 200 answers `{profile, changed {on, shadow, released}, previous {id, source}, kill_switch}`. Errors: 403
+null}` clears; `{"enabled": false|true}` pauses and brings back (see "Pause and bring back"). 200 answers `{profile, changed {on, shadow, released}, previous {id, source}, kill_switch}`. Errors: 403
 `missing_admin_header`, 400 `bad_json` (not an object or no `profile` key; also what a gateway older than this change answers, writing
 nothing), 400 `bad_profile`, 500 `store_unwritable`; nothing is written on any error. The branch sits before the existing `state` check in
 `api_feature_set`, so a body for a real feature that lacks `state` is still a 400 `bad_json`. `profile` can never be a feature id (a
@@ -283,9 +283,104 @@ this branch's single locked write and notify after it: a single toggle as `api`,
 as `profile`, once per feature whose effective state moves. A feature with its own override does not
 move, so it is not reported. Proof: `tests/test_profile_transitions.py`, `tests/test_attribution_capture.py`.
 
+## Pause and bring back (spec 002, T073)
+
+Written 2026-12-31. Contract:
+[profile-and-build.md](../../specs/002-feature-evaluation/contracts/profile-and-build.md) "Profile switch". Requirements: FR-057 to FR-059.
+The owner's decision (spec.md, clarifications): turning the profile off pauses it; on brings the last choice back.
+
+`features.switch_profile(body)` owns the whole request table. `app.py` only passes the body to it (patch A7).
+
+| Body | Effect |
+|---|---|
+| `{"profile": "speed"}` | Applies it. `last_profile` becomes `speed`, `profile_off` false |
+| `{"enabled": false}` | The profile stops applying. `last_profile` stays (taken from the stored profile if the file is older) |
+| `{"enabled": true}` | Applies `last_profile`, or Balanced. While already on it writes nothing: what newly qualifies still waits for Apply |
+| `{"profile": null}` | Forgets the choice, `last_profile` and `profile_off` |
+| Both keys, neither, or `enabled` not a boolean | 400 `bad_json`, nothing written |
+| An unknown profile | 400 `bad_profile`, nothing written |
+
+**Store.** `features.json` gains `profile_off` and `last_profile`. A pause also **removes the `profile` key**, so an older
+build that does not know `profile_off` applies nothing. Older builds carry both new keys unchanged. If such a build applies a
+profile while the mark is set, the file holds both, and the profile wins: it is the later choice. A value of the wrong kind in
+either key is ignored.
+
+**What `GET /api/v1/features` adds to `profile`** (also in the PUT answer). The fields that were there keep their meaning, so
+while paused `selected.source` is `default`; show `last` instead.
+
+| Field | Meaning |
+|---|---|
+| `enabled` | A profile is applied or chosen to apply: the switch's position |
+| `last` | The id `on` brings back, or null (then it is Balanced) |
+| `switched_on` | Features the profile switches on now. Ones you set yourself, a kill switch and a locked feature are not counted |
+| `why_none` | null unless `switched_on` is 0: paused by `CHEAPER_LAYERS_DISABLE`, not enough evidence, all failed safety, the switch is off, not applied yet, or your own settings decide |
+| `not_fitting` | Names of qualifying features beyond the 12 of the last choice (Balanced if none) |
+| `by_hand` | Names of features that are on because of a switch you set or an environment variable |
+
+While paused, `status` is `{"kind": "default", "text": "The savings profile is off.", "action": null}`, unless the kill switch
+is on. A pause releases what Quality holds back, because no profile applies.
+
+**Command.** `cheaper profile on|off|show`. `show` marks the last choice while paused, and prints the count or the reason, what
+is still on by hand with `cheaper resources --level 3` (that command is not built yet, and the line says so), and what did not
+fit.
+
+**Not built here.**
+- The dashboard switch was not part of T073; T074 built it (see "On/off switch (dashboard)" below).
+- The free plan's empty `by_hand` (008 FR-098): the gateway does not know a plan.
+
+**Patch A7** ([app-seams-a7.patch](../routing/app-seams-a7.patch), `app.py`, for its owner): the route takes `enabled`, and a
+refused `on` for a feature that failed safety answers 409 with the sentence in `message`
+([safety lock](2026-12-30-safety-lock.md)). Until it is applied, `{"enabled": ...}` answers 400 `bad_json` while the listing
+already has the new fields, and `cheaper profile on|off` says the gateway cannot do it yet. A body with both keys is also
+not refused until then: the route applies the `profile` one. The three `@a7` tests (six cases) in
+`test_profiles_api.py` skip on a tree without it; `CHEAPER_REQUIRE_SEAMS=1` turns the skips off.
+
+**Proof.** Tests: the T073 blocks in `test_profiles_store.py`, `test_profiles_api.py`, `test_profile_transitions.py` and
+`cli/test/profile_cmd.test.js`. They **had not been run when this was committed** (another thread runs all suites), so seeing
+them fail first was not observed. One-off scripts in a sandbox showed the request table with thirteen qualifying features and,
+with A7 applied, the route's answers including the 409. The payload fixture was rewritten from the test's own `scenarios()`
+and copied to `cli/test/fixtures/`; the copies in `cheaper-web` and `cheaper-desktop` are now older.
+
 ## On/off switch (dashboard)
 
-The Features tab has a "Use a savings profile" switch above Speed, Balanced and Quality. It is on only
-when a choice is stored (`selected.source == "chosen"`). Turning it off sends `{"profile": null}`;
-turning it on applies the radio that is showing. Before this, Balanced looked selected and there was no
-way to turn a profile off from the screen. Test: `cli/test/profile_dashboard.test.js`.
+Spec 002 T074 (FR-057, FR-059), contract
+[profile-and-build.md](../../specs/002-feature-evaluation/contracts/profile-and-build.md) "Screens". The owner's decision:
+turning the profile off pauses it, and on brings the last choice back. The desktop app gets the same control, because its
+window loads this page. File: `cli/assets/gateway/app/dashboard.html` (the `PROFILES` CSS and script blocks and the
+`#savingsProfile` fieldset).
+
+**What the reader sees.** One switch, "Use a savings profile", above Speed, Balanced and Quality: a native checkbox with
+`role="switch"`, so it has a name and an on or off state for screen readers and works with the keyboard. Its position is the
+gateway's `enabled`.
+
+- On: the profile in use is selected.
+- Off: the three are dimmed by colour tokens (`--muted` on `--bg`, never opacity) and show `last`, or nothing if there is
+  none. They still work: picking one switches the profile on with that choice.
+- Under the three: "Switches on N features. Changes apply to new conversations." When N is 0 the gateway's `why_none` stands
+  in place of the count, because it has several reasons (the "no evidence" sentence only when it gives none). With the kill
+  switch on, the reason is already the status line and is not repeated.
+- `by_hand` not empty: "Still on, because you switched them on yourself: ...", followed by `cheaper resources --level 3`,
+  what it costs, and that the command is not built yet (the same words as `cheaper profile show`).
+- `not_fitting` not empty: "Kept, but over the limit of 12: ...".
+
+**What it sends.** `{"enabled": false}` and `{"enabled": true}`; it no longer sends `{"profile": null}` to turn off. A radio
+choice still waiting when the switch is turned on is sent instead of the bare "on". The switch offers no Undo (flip it back).
+Undo of a choice made while off sends `{"enabled": false}`; the new choice then stays as `last`, the previous one is not
+restored as `last`. `{"profile": null}` is sent only as the Undo of a first choice on a gateway without `enabled`.
+
+**Failures and older gateways.** A refused or unreachable save shows why and the switch and radios go back before the list is
+re-read. Without patch A7 in `app.py` the listing has the new fields but the PUT refuses `enabled` with `bad_json`; the page
+then says the gateway cannot turn the profile on or off yet. A gateway whose `profile` has no boolean `enabled` shows no
+switch, no sentence, and the radios as before.
+
+**Needs.** `tasks.md` lists T062 (machine and money on the dashboard) before this task. The switch does not depend on it and
+was built without it.
+
+**Affected and tests.** `cli/test/profile_dashboard.test.js` (the switch cases) and
+`cli/assets/gateway/tests/test_dashboard_contrast.py` (off-state contrast). Also reading this page:
+`cli/test/html.test.js`, `cli/test/ui_pattern.test.js`, `scripts/profiles_mutation_check.py`. No gateway code changed. The
+tests had not been run when this was committed (another thread runs all suites). The light, dark, phone and desktop visual
+check is not done yet.
+
+While the profile is off and no choice was ever made (`last` is null), the dashboard shows Balanced as
+selected, as the contract says. Found by a browser check on a sandbox gateway; the earlier build selected nothing.

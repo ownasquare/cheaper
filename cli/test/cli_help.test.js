@@ -470,6 +470,8 @@ test('commands that are not built yet say so and exit 2', () => {
     assert.strictEqual(r.status, 2, args.join(' ') + '\n' + r.out);
     assert.ok(r.out.includes('Not available in this build yet.'), r.out);
   }
-  assert.strictEqual(run(['profile', 'on']).status, 2);
+  // `profile on|off` is built (T073). It is not run here: there is no stub gateway in this file, so it would reach
+  // whatever listens on the default port. profile_cmd.test.js runs it.
+  assert.ok(run(['profile', '--help']).out.includes('on | off'));
   assert.ok(run(['gateway', '--help']).out.includes('--service'));
 });

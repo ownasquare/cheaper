@@ -3,6 +3,7 @@
 //
 //   cheaper profile [show] [--json]        the chosen profile, what each one switches on, what waits
 //   cheaper profile speed|balanced|quality apply one (PUT /api/v1/features/profile)
+//   cheaper profile on|off                 bring the last choice back, or stop using a profile and keep the choice
 //   cheaper profile clear                  forget the choice: back to the default, nothing applied
 //
 // Why it exists: `cheaper features` reads /api/v1/attribution/features, the evidence ledger, which is a
@@ -16,6 +17,8 @@
 //   * every sentence about the profile is the SERVER's (`profile.status.text`, `options[i].caption`,
 //     `profile.note`); this file prints them and computes nothing. A number is printed only when the server
 //     sent it, and a key the server did not send is skipped, never filled in. Unknown keys are ignored.
+//     The few sentences around `switched_on`, `by_hand` and `not_fitting` are the screens' own
+//     (specs/002-feature-evaluation/contracts/profile-and-build.md), so every surface says the same.
 //   * the token travels in the x-cheaper-token HEADER (token.js), never in the URL, and a change also sends
 //     `x-cheaper-admin: 1`, the header the gateway requires for any state change.
 //   * a gateway older than savings profiles has no `profile` key; the capability probe is that key, and
@@ -36,17 +39,22 @@ const MAX_BYTES = 8 * 1024 * 1024;
 const USAGE = [
   'usage: cheaper profile [show] [--json]        show the savings profile',
   '       cheaper profile speed|balanced|quality  apply one',
+  '       cheaper profile on|off                  use the last choice, or stop using a profile',
   '       cheaper profile clear                   forget the choice (back to the default)',
 ];
 
 const TOO_OLD = 'This gateway is too old for savings profiles; update Cheaper, then run: cheaper gateway restart';
+const NO_SWITCH = 'This gateway cannot turn the savings profile on or off yet; update Cheaper, then run: cheaper gateway restart';
+// Named because the screens must name it (contract "Screens"). The command is registered, not built.
+const STOP_ALL = 'To stop every feature at once: cheaper resources --level 3 (not in this build yet). '
+  + 'Each edited conversation may then have one request refused and repeated.';
 
 const cap = (s) => (s ? s.charAt(0).toUpperCase() + s.slice(1) : s);
 const isObject = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
 const num = (v) => (typeof v === 'number' && Number.isFinite(v) ? v : null);
 const text = (v) => (typeof v === 'string' && F.clean(v) ? F.clean(v) : null);
 
-// argv after `profile` -> { cmd: 'show', json } | { cmd: 'apply', id } | { cmd: 'clear' } | { error }
+// argv after `profile` -> { cmd: 'show', json } | { cmd: 'apply', id } | { cmd: 'switch', enabled } | { cmd: 'clear' } | { error }
 function parseArgs(argv) {
   let json = false;
   const pos = [];
@@ -60,6 +68,7 @@ function parseArgs(argv) {
   if (word === 'show') return { cmd: 'show', json };
   if (json) return { error: '--json goes with show: cheaper profile show --json' };
   if (word === 'clear') return { cmd: 'clear' };
+  if (word === 'on' || word === 'off') return { cmd: 'switch', enabled: word === 'on' };
   if (NAMES.includes(word)) return { cmd: 'apply', id: word };
   return { error: 'No savings profile is called "' + F.clean(pos[0].slice(0, 40)) + '". The names are: ' + NAMES.join(', ') + '.' };
 }
@@ -102,8 +111,8 @@ function putJson(path, payload) {
 }
 
 // One failed gateway answer -> one plain sentence. `change` is true for the PUT, where a 400 `bad_json` is
-// what a gateway older than this feature answers (it writes nothing).
-function failure(res, change) {
+// what a gateway older than this feature answers (it writes nothing): `missing` says which feature that is.
+function failure(res, change, missing = TOO_OLD) {
   const name = isObject(res.body) && typeof res.body.error === 'string' ? res.body.error : '';
   if (res.status === 0) {
     return res.error === 'timeout' ? 'The gateway did not answer in time. Try again in a moment.' : cap(api.explain(res));
@@ -113,7 +122,8 @@ function failure(res, change) {
     return 'The gateway refused this request (HTTP 403' + (name ? ', ' + F.clean(name) : '')
       + '). Run: cheaper gateway restart, then try again.';
   }
-  if (res.status === 404 || res.status === 405 || (change && res.status === 400 && name === 'bad_json')) return TOO_OLD;
+  if (res.status === 404 || res.status === 405) return TOO_OLD;
+  if (change && res.status === 400 && name === 'bad_json') return missing;
   if (res.status === 400 && name === 'bad_profile') {
     return 'The gateway did not accept that profile name. The names are: ' + NAMES.join(', ') + '.';
   }
@@ -129,12 +139,44 @@ const optionLabel = (profile, id) => {
   return (o && text(o.label)) || text(id);
 };
 
+const names = (v) => (Array.isArray(v) ? v.map(text).filter(Boolean) : []);
+
+// While the profile is off: that it is, what `on` would bring back, and how.
+function offLines(profile) {
+  if (profile.enabled !== false) return [];
+  const last = text(profile.last) ? optionLabel(profile, profile.last) : null;
+  return ['  Off' + (last ? ' (your last choice: ' + last + ')' : '') + '. Turn it on: cheaper profile on'];
+}
+
+// How many features it switches on now (or why none), what stays on by hand, and what did not fit. A gateway
+// without the pause switch sends none of these keys, and then there are no lines.
+function switchLines(profile) {
+  const lines = [];
+  const say = (s) => lines.push(...F.wrap(s, 78, 2));
+  const n = num(profile.switched_on);
+  const why = text(profile.why_none);
+  const status = isObject(profile.status) ? text(profile.status.text) : null;
+  if (n > 0) say('Switches on ' + n + (n === 1 ? ' feature' : ' features') + '. Changes apply to new conversations.');
+  else if (why && why !== status) say(why + ' Changes apply to new conversations.');
+  const byHand = names(profile.by_hand);
+  if (byHand.length) {
+    say('Still on, because you switched them on yourself: ' + byHand.join(', ') + '.');
+    say(STOP_ALL);
+  }
+  const over = names(profile.not_fitting);
+  if (over.length) say('Kept, but over the limit of 12: ' + over.join(', ') + '.');
+  return lines;
+}
+
 // The lines `show` prints. Pure: the profile object in, the lines out.
 function renderShow(profile) {
   const lines = [];
   const sel = isObject(profile.selected) ? profile.selected : {};
-  const head = optionLabel(profile, sel.id);
+  // While it is off, the profile to show and mark is the last choice, not the default.
+  const marked = profile.enabled === false && text(profile.last) ? profile.last : sel.id;
+  const head = optionLabel(profile, marked);
   if (head) lines.push('  Savings profile: ' + head);
+  lines.push(...offLines(profile));
   const status = isObject(profile.status) ? profile.status : {};
   if (text(status.text)) lines.push('  ' + text(status.text));
 
@@ -149,7 +191,7 @@ function renderShow(profile) {
       if (num(o.waiting_total) !== null) parts.push(num(o.waiting_total) + ' waiting for evidence');
       const caption = text(o.caption) || '';
       const counts = parts.length ? ' (' + parts.join(', ') + ')' : '';
-      lines.push('  ' + (o.id === sel.id ? '*' : ' ') + ' ' + text(o.label).padEnd(w) + '  ' + (caption + counts).trim());
+      lines.push('  ' + (o.id === marked ? '*' : ' ') + ' ' + text(o.label).padEnd(w) + '  ' + (caption + counts).trim());
     }
   }
 
@@ -164,6 +206,8 @@ function renderShow(profile) {
     extra.push('  ' + (held + outside) + ' of your settings ' + (held + outside === 1 ? 'differs' : 'differ') + ' from this profile');
   }
   if (extra.length) lines.push('', ...extra);
+  const now = switchLines(profile);
+  if (now.length) lines.push('', ...now);
 
   if (text(profile.note)) lines.push('', ...F.wrap(profile.note, 78, 2));
   if (text(profile.error)) lines.push('', '  Gateway notice: ' + text(profile.error));
@@ -201,6 +245,15 @@ async function profileCommand(argv, deps) {
     if (!isObject(profile)) { err('  ' + TOO_OLD); return 1; }
     if (a.json) { out(JSON.stringify(profile, null, 2)); return 0; }
     out(renderShow(profile).join('\n'));
+    return 0;
+  }
+
+  if (a.cmd === 'switch') {
+    const res = await put(PUT_PATH, { enabled: a.enabled });
+    if (!res.ok) { err('  ' + failure(res, true, NO_SWITCH)); return 1; }
+    const profile = isObject(res.body) && isObject(res.body.profile) ? res.body.profile : {};
+    const fallback = 'The savings profile is now ' + (a.enabled ? 'on' : 'off') + '.';
+    out([...renderChange(res.body, fallback), ...offLines(profile), ...switchLines(profile)].join('\n'));
     return 0;
   }
 

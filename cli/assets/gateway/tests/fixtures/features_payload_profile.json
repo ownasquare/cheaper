@@ -100,12 +100,16 @@
     "on": 2,
     "shadow": 0
    },
+   "by_hand": [],
    "default": "balanced",
+   "enabled": true,
    "error": null,
    "held": [],
    "held_total": 0,
    "identical": false,
    "kill_switch": false,
+   "last": "quality",
+   "not_fitting": [],
    "note": "A profile never overrides a setting you made yourself, a setting in the environment, or the kill switch. Choosing another profile releases what the previous one switched on. Profiles control gateway features only: features that change which model answers (routing) and anything outside the gateway are not part of them. A feature switched on here acts only on requests it can act on: today Anthropic requests, and some also need a session id or a request header. x-cheaper-layers-off turns layers off for one request. 148 features are not classified yet; profiles leave them alone.",
    "options": [
     {
@@ -183,6 +187,7 @@
     "kind": "exact",
     "text": "Quality \u00b7 2 on \u00b7 0 in shadow"
    },
+   "switched_on": 2,
    "unclassified": {
     "count": 148,
     "on": 0,
@@ -193,7 +198,8 @@
      "no_record": 132
     }
    },
-   "version": 1
+   "version": 1,
+   "why_none": null
   },
   "store": {
    "error": null
@@ -300,7 +306,11 @@
     "on": 2,
     "shadow": 0
    },
+   "by_hand": [
+    "Shorter-answer hint (budget)"
+   ],
    "default": "balanced",
+   "enabled": true,
    "error": null,
    "held": [
     {
@@ -313,6 +323,8 @@
    "held_total": 1,
    "identical": false,
    "kill_switch": false,
+   "last": "quality",
+   "not_fitting": [],
    "note": "A profile never overrides a setting you made yourself, a setting in the environment, or the kill switch. Choosing another profile releases what the previous one switched on. Profiles control gateway features only: features that change which model answers (routing) and anything outside the gateway are not part of them. A feature switched on here acts only on requests it can act on: today Anthropic requests, and some also need a session id or a request header. x-cheaper-layers-off turns layers off for one request. 148 features are not classified yet; profiles leave them alone.",
    "options": [
     {
@@ -397,6 +409,7 @@
     "kind": "custom",
     "text": "Quality \u00b7 2 of your settings differ"
    },
+   "switched_on": 1,
    "unclassified": {
     "count": 148,
     "on": 0,
@@ -407,7 +420,8 @@
      "no_record": 132
     }
    },
-   "version": 1
+   "version": 1,
+   "why_none": null
   },
   "store": {
    "error": null
@@ -514,12 +528,16 @@
     "on": 0,
     "shadow": 0
    },
+   "by_hand": [],
    "default": "balanced",
+   "enabled": false,
    "error": null,
    "held": [],
    "held_total": 0,
    "identical": false,
    "kill_switch": false,
+   "last": null,
+   "not_fitting": [],
    "note": "A profile never overrides a setting you made yourself, a setting in the environment, or the kill switch. Choosing another profile releases what the previous one switched on. Profiles control gateway features only: features that change which model answers (routing) and anything outside the gateway are not part of them. A feature switched on here acts only on requests it can act on: today Anthropic requests, and some also need a session id or a request header. x-cheaper-layers-off turns layers off for one request. 148 features are not classified yet; profiles leave them alone.",
    "options": [
     {
@@ -601,6 +619,7 @@
     "kind": "default",
     "text": "Balanced (default) \u00b7 2 features are ready to switch on."
    },
+   "switched_on": 0,
    "unclassified": {
     "count": 148,
     "on": 0,
@@ -611,7 +630,8 @@
      "no_record": 132
     }
    },
-   "version": 1
+   "version": 1,
+   "why_none": "Nothing is switched on while the profile is off."
   },
   "store": {
    "error": null
@@ -718,12 +738,16 @@
     "on": 2,
     "shadow": 0
    },
+   "by_hand": [],
    "default": "balanced",
+   "enabled": true,
    "error": null,
    "held": [],
    "held_total": 0,
    "identical": false,
    "kill_switch": true,
+   "last": "quality",
+   "not_fitting": [],
    "note": "A profile never overrides a setting you made yourself, a setting in the environment, or the kill switch. Choosing another profile releases what the previous one switched on. Profiles control gateway features only: features that change which model answers (routing) and anything outside the gateway are not part of them. A feature switched on here acts only on requests it can act on: today Anthropic requests, and some also need a session id or a request header. x-cheaper-layers-off turns layers off for one request. 148 features are not classified yet; profiles leave them alone.",
    "options": [
     {
@@ -801,6 +825,7 @@
     "kind": "paused",
     "text": "Paused: CHEAPER_LAYERS_DISABLE is set. Your choice is saved."
    },
+   "switched_on": 0,
    "unclassified": {
     "count": 148,
     "on": 0,
@@ -811,7 +836,8 @@
      "no_record": 132
     }
    },
-   "version": 1
+   "version": 1,
+   "why_none": "Paused: CHEAPER_LAYERS_DISABLE is set. Your choice is saved."
   },
   "store": {
    "error": null
@@ -918,12 +944,16 @@
     "on": 0,
     "shadow": 0
    },
+   "by_hand": [],
    "default": "balanced",
+   "enabled": false,
    "error": null,
    "held": [],
    "held_total": 0,
    "identical": true,
    "kill_switch": false,
+   "last": null,
+   "not_fitting": [],
    "note": "Today all three profiles switch the same features: none has been measured on real traffic. A profile never overrides a setting you made yourself, a setting in the environment, or the kill switch. Choosing another profile releases what the previous one switched on. Profiles control gateway features only: features that change which model answers (routing) and anything outside the gateway are not part of them. A feature switched on here acts only on requests it can act on: today Anthropic requests, and some also need a session id or a request header. x-cheaper-layers-off turns layers off for one request. 148 features are not classified yet; profiles leave them alone.",
    "options": [
     {
@@ -1000,6 +1030,7 @@
     "kind": "default",
     "text": "Balanced (default) \u00b7 no feature is switched on by a profile yet."
    },
+   "switched_on": 0,
    "unclassified": {
     "count": 148,
     "on": 0,
@@ -1010,7 +1041,8 @@
      "no_record": 132
     }
    },
-   "version": 1
+   "version": 1,
+   "why_none": "No feature has enough evidence yet, so nothing is switched on."
   },
   "store": {
    "error": null

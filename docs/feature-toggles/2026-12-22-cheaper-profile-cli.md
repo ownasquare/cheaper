@@ -12,6 +12,7 @@ surface of that feature, and no `docs/cli` folder exists (CLI commands are docum
 ```
 cheaper profile [show] [--json]          the chosen profile, what each would switch on, what waits for evidence
 cheaper profile speed|balanced|quality   apply one
+cheaper profile on|off                   bring the last choice back, or stop using a profile (see the savings-profiles doc)
 cheaper profile clear                    forget the choice (back to the default, nothing applied)
 cheaper profile --help                   the help entry
 ```
