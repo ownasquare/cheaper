@@ -58,6 +58,8 @@ const LIST = [
   ['M21 a work folder is pruned file by file', 'cli/src/stores.js', [["new Set(['rule_compact_work'])", 'new Set()']], [t('rule_compact_open')]],
   ['M19 `off` that was not stored passes', C, [['const r = { ...got, ok: got.ok && !got.unstored };', 'const r = { ...got };']], [t('rule_compact_open')]],
   ['M19 an uninstall does not say that `off` was not stored', 'cli/src/uninstall.js', [["${unstored ? '; NOT stored as off: ' + unstored : ''}", '']], [t('rule_compact_open')]],
+  ['M17 a source that no copy can stand in for stays in the set', A, [['folderBroken(x.p, s) || unfit(s))', 'folderBroken(x.p, s))']], [t('rule_compact_open')]],
+  ['FR-008 an added variable name is let through', L, [["add('variable_invented', at);", '{}']], [t('rule_compact_open')]],
 ];
 
 const run = (files) => {

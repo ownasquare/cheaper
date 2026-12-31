@@ -181,3 +181,8 @@ Tests: `rule_watch.test.js`, `rule_writer.test.js`. Whether a large real file ne
 Correction (2026-12-30, found by the M4 test on its first run): the settings-file check did not match the plain name
 `ANTHROPIC_BASE_URL`, only `ANTHROPIC_<NAME>_BASE_URL`. So an address set in `settings.json` or managed settings did
 not stop an automatic run between the M4 commit and this one. It does now.
+
+## A loaded source that can no longer have a copy (M17, 2026-12-30)
+
+A source that gains an `@` import of an existing file, or passes 256 KB, leaves the set at the next look: its exclusion
+and its place go, so the original loads again, alone. `cli/test/rule_compact_open.test.js` holds both cases.

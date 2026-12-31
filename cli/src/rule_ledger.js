@@ -74,6 +74,9 @@ const normalNumber = (m) => {
   return unit ? `${num} ${UNITS[unit]}` : num;
 };
 
+// An environment variable's name in plain text: `$NAME`, or capitals joined by `_`.
+const VARIABLE = /\$\{?[A-Z_][A-Z0-9_]+|\b[A-Z][A-Z0-9]*(?:_[A-Z0-9]+)+\b/g;
+
 // The literal things a line holds. Each kind is taken out before the next is looked for.
 function literals(text) {
   const out = { code: [], url: [], path: [], flag: [], date: [], number: [], word: [] };
@@ -280,6 +283,7 @@ function check(opts) {
     for (const v of lit.url) if (!holds(source, v)) add('url_invented', at);
     for (const v of lit.path) if (!holds(source, v) && !srcLit.path.includes(v)) add('path_invented', at);
     for (const v of lit.flag) if (!holds(source, v) && !srcLit.flag.includes(v)) add('flag_invented', at);
+    for (const v of l.match(VARIABLE) || []) if (!holds(source, v.replace(/^\$\{?/, ''))) add('variable_invented', at);
   });
 
   // Word for word (FR-009): what the search recorded, and every NAME=v1 marker.
