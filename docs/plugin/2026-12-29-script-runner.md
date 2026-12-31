@@ -333,7 +333,13 @@ of 132 passed. The planted faults had not run when this was written.
 `install-and-prove.accept.js`: four data checks and one auth check run in `desktop-light` only (5 tests × the 3 other
 projects). The dashboard check, the only one that draws the page, ran and passed in all four projects (light and dark,
 desktop and phone). The bare-link page is opened in `desktop-light` only, so it is not shown in the other three. This
-suite checks nothing about the script runner, its hooks, its agent or the Features tab, and its screenshots were not
-opened. It installs from the source tree into a throwaway home; it does not test the copy on the owner's Mac.
+suite checks nothing about the script runner, its hooks, its agent or the Features tab.
+
+Screenshot review of that run (17 captures, kept outside git in the session notes folder,
+`016-captures/acceptance-bacc2f25/`; sandbox data only). Dashboard, Logs and the bare link read correctly in light and
+dark, desktop and phone. Two phone defects, both on screens this feature did not change, fixed in `dashboard.html` with
+tests in `tests/e2e/fit.spec.js`: in Reports, the words "not covered" were printed over their card labels, and in
+Monitor the Chats table reached past the screen with its right columns unreachable. The fixed screens have not been
+captured again yet. It installs from the source tree into a throwaway home; it does not test the copy on the owner's Mac.
 An earlier run on that machine failed because the variable that picks Chrome did not reach it (`heavy-run --env` passes it).
 

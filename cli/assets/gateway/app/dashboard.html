@@ -666,6 +666,10 @@
     table.ev-imp .ev-chip{flex-wrap:wrap;max-width:100%;height:auto;min-height:24px;padding:2px 9px;}
     table.ev-imp tbody td:first-child,table.feed tbody td:nth-child(4){grid-column:1 / -1;}
     table.ladder tbody td[data-label]::before,table.ev-imp tbody td[data-label]::before,table.feed tbody td[data-label]::before{content:attr(data-label);display:block;font-size:0.66rem;text-transform:uppercase;letter-spacing:0.04em;color:var(--muted);}
+    /* The hatched marker of a "not covered" cell shares ::before with the card label, which must not keep its 7 px box. */
+    table.ladder tbody td.notcovered[data-label]::before{width:auto;height:auto;margin:0;background:none;}
+    /* Tables that are not turned into cards scroll inside their own box; visible, they reach past a phone and are clipped. */
+    .table-wrap[aria-label$="(scrollable)"]:not(:has(> table.ev-imp)){overflow-x:auto;}
     table.ladder tbody td.pcell,table.ladder tbody td[colspan],table.ev-imp tbody td[colspan],table.feed tbody td[colspan]{grid-column:1 / -1;}
     table.ladder tbody tr.rownote{display:block;border:0;padding:0 12px;margin:-6px 0 10px;}
     table.ladder .pw{white-space:normal;}

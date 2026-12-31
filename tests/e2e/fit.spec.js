@@ -192,6 +192,41 @@ test.describe('a phone, Feature impact and the Reports tab (spec 009 T073)', () 
     });
   }
 
+  test('the Chats table scrolls inside its box on a phone, to its last column', async ({ dash, page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await gateway(page);
+    await dash.open('monitor');
+    await expect(page.locator('#evChats tbody tr').first()).toBeVisible();
+    const read = () => page.evaluate(() => {
+      const wrap = document.querySelector('#evChats .table-wrap');
+      wrap.scrollLeft = wrap.scrollWidth;
+      const last = wrap.querySelector('thead th:last-child').getBoundingClientRect(), box = wrap.getBoundingClientRect();
+      return { wider: wrap.scrollWidth - wrap.clientWidth, past: Math.round(last.right - box.right) };
+    });
+    const m = await read();
+    expect(m.wider, 'the table is wider than a phone, so there is something to reach').toBeGreaterThan(50);
+    expect(m.past, 'the last column, after scrolling to the end').toBeLessThanOrEqual(1);
+    // The same reader, on the old rule, must see the column it cannot reach.
+    await page.addStyleTag({ content: '#evChats .table-wrap{overflow-x:visible !important}' });
+    expect((await read()).past, 'the old rule was not caught').toBeGreaterThan(50);
+  });
+
+  test('a "not covered" period card on a phone keeps its label readable', async ({ dash, page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await dash.open('reports');
+    await expect(page.locator('table.ladder tbody td[data-label]').first()).toBeVisible();
+    // Planted, so the check does not depend on which periods the seeded store covers.
+    const box = await page.evaluate(() => {
+      const td = document.querySelector('table.ladder tbody td[data-label]');
+      td.classList.add('notcovered');
+      td.textContent = 'not covered';
+      const s = getComputedStyle(td, '::before');
+      return { w: parseFloat(s.width), h: parseFloat(s.height) };
+    });
+    expect(box.w, 'label width, px').toBeGreaterThan(20);
+    expect(box.h, 'label height, px').toBeGreaterThan(9);
+  });
+
   test('the Monitor feed is stacked rows that use the full width of the panel', async ({ dash, page }) => {
     await page.setViewportSize({ width: 390, height: 844 });
     await dash.open('monitor');
