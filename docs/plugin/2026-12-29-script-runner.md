@@ -302,6 +302,9 @@ Still open for T009: the acceptance tests (`tests/e2e/acceptance`) and the line 
   It started both commands in the background of the shell tool, which the body of 0.5.26 did not ask for. The scratch
   repository's `git status --porcelain` was empty. A first readback, of a log that was not there, answered `UNKNOWN`.
   A tool hook told the helper to hand the run on; it said so and ran the command itself.
+- **A command of eleven minutes** (`node suite.js fail 660`, by name): the helper's first answer was `UNKNOWN`, the run had
+  not ended, with the log path and no counts; never `PASS`. Each of its waits moved to the background after three minutes.
+  The run was not killed.
 
 One open point of spec 014, recorded at the coordinator's request and not checked here: a profile stored in the
 Anthropic config folder is still not blocked for automatic runs. `rule_compact` stays off.
