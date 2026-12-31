@@ -409,11 +409,11 @@ test('profile dashboard switch: Speed, off, reload, on, Speed', async () => {
   assert.deepStrictEqual(e.checked(), ['speed']);
 });
 
-test('profile dashboard switch: off with no last choice shows none, and never sends the forgetting body', async () => {
+test('profile dashboard switch: off with no last choice shows Balanced, and never sends the forgetting body', async () => {
   const d = driver([answer(onState('balanced')), listing(onState('balanced'))]);
   d.m.spRender(offState(null));
   d.m.initFeaturesUi();
-  assert.deepStrictEqual(d.checked(), []);
+  assert.deepStrictEqual(d.checked(), ['balanced'], 'the contract: no last choice means Balanced');
   flip(d, true);
   await settle();
   assert.deepStrictEqual(bodies(d), [{ enabled: true }]);
