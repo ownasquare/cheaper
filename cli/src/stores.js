@@ -116,6 +116,9 @@ function unlisted(dir, options) {
 // The name a backup belongs to, so the newest copy of each settings file can be kept.
 const backupOf = (file) => file.replace(/\.bak$/, '').replace(/\.\d{4}-\d\d-\d\dT[\d-]+Z$/, '');
 
+// Stores whose age is judged for a whole folder, by its newest file: a folder in use never loses single files.
+const WHOLE_FOLDERS = new Set(['rule_compact_work']);
+
 // Apply one store's limit at `now`. Age first, then the number of files, then bytes, oldest out first.
 function prune(id, now = Date.now(), options = {}) {
   const ctx = context(options);
@@ -134,10 +137,14 @@ function prune(id, now = Date.now(), options = {}) {
       seen.add(backupOf(f.file));
     }
   }
+  // `files` is newest first, so the first one seen of a folder is its newest.
+  const newest = new Map();
+  const unitOf = (f) => (WHOLE_FOLDERS.has(id) ? f.file.slice(found.loc.base.length).split(path.sep)[0] : f.file);
+  for (const f of files) if (!newest.has(unitOf(f))) newest.set(unitOf(f), f.mtime);
   let count = 0;
   let bytes = 0;
   for (const f of files) {
-    const old = limit.age_days !== null && now - f.mtime > limit.age_days * DAY_MS;
+    const old = limit.age_days !== null && now - newest.get(unitOf(f)) > limit.age_days * DAY_MS;
     const over = (limit.files !== null && count + 1 > limit.files) || (limit.bytes !== null && bytes + f.size > limit.bytes);
     if (!keep.has(f.file) && (old || over)) {
       try {

@@ -279,7 +279,32 @@ docs and specs after it) and restarted the gateway. The desktop hold above is li
   (`016-captures`).
 - To undo the switch: turn it off in the Features tab.
 
-Still open for T009: the acceptance tests (`tests/e2e/acceptance`) and the line shown once in a new session at 0.5.46.
+Still open for T009: the acceptance tests (`tests/e2e/acceptance`) and the line shown once in a new session at 0.5.46
+(the second is read back below).
+
+## Checks after the install (2026-12-30), plugin 0.5.46
+
+- **Line once, new session:** the installed `thrift.js`, run with a `startup` event and then a first prompt, a
+  throwaway home holding a copy of the switch file: the line came once at the start and not at the prompt. This is the
+  installed hook called directly, not a session.
+- **The installed agent file and `script_rule.js`** are byte for byte the source's.
+- **A session that chooses to hand off (SC-001, SC-003): still no result.** A headless `claude -p` run on the owner's
+  account was refused before any model call, and one with an empty configuration folder is not logged in. Nothing was
+  measured.
+- **The helper, named by hand from a desktop session,** on a made-up 220-case suite that prints 11 KB:
+
+  | Run | Answer against the planted truth | Model | First-call input tokens |
+  |---|---|---|---|
+  | passing suite | PASS, exit 0; said it read only the last lines, so it gave no pass count | Haiku | 6,622 |
+  | suite with 3 planted failures | FAIL, exit 1, 217 and 3, all 3 names and their error lines | Haiku | 6,624 |
+  | readback of a finished log | FAIL, exit 1, 217 and 3, the same 3 names | Haiku | 6,637 |
+
+  It started both commands in the background of the shell tool, which the body of 0.5.26 did not ask for. The scratch
+  repository's `git status --porcelain` was empty. A first readback, of a log that was not there, answered `UNKNOWN`.
+  A tool hook told the helper to hand the run on; it said so and ran the command itself.
+- **A command of eleven minutes** (`node suite.js fail 660`, by name): the helper's first answer was `UNKNOWN`, the run had
+  not ended, with the log path and no counts; never `PASS`. Each of its waits moved to the background after three minutes.
+  The run was not killed.
 
 One open point of spec 014, recorded at the coordinator's request and not checked here: a profile stored in the
 Anthropic config folder is still not blocked for automatic runs. `rule_compact` stays off.

@@ -55,6 +55,11 @@ const LIST = [
   ['F4 the hook starts no look while off', H, [['look: due && installed };', "look: due && installed && stored === 'off' };"]], [t('rule_compact_hook')]],
   ['F6 a guard with no record says nothing', G, [["const line = fs.existsSync(path.join(__dirname, 'manifest.json'))", 'const line = true']], [t('rule_watch')]],
   ['F8 the set-aside edits come first', G, [['const parts = [];', 'const parts = edited.length ? [`set aside: ${listed(edited)}`] : [];']], [t('rule_guard')]],
+  ['M21 a work folder is pruned file by file', 'cli/src/stores.js', [["new Set(['rule_compact_work'])", 'new Set()']], [t('rule_compact_open')]],
+  ['M19 `off` that was not stored passes', C, [['const r = { ...got, ok: got.ok && !got.unstored };', 'const r = { ...got };']], [t('rule_compact_open')]],
+  ['M19 an uninstall does not say that `off` was not stored', 'cli/src/uninstall.js', [["${unstored ? '; NOT stored as off: ' + unstored : ''}", '']], [t('rule_compact_open')]],
+  ['M17 a source that no copy can stand in for stays in the set', A, [['folderBroken(x.p, s) || unfit(s))', 'folderBroken(x.p, s))']], [t('rule_compact_open')]],
+  ['FR-008 an added variable name is let through', L, [["add('variable_invented', at);", '{}']], [t('rule_compact_open')]],
 ];
 
 const run = (files) => {
