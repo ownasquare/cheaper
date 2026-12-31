@@ -55,7 +55,7 @@ tests: `cli/assets/gateway/tests/test_resources.py`.
 | `resources.start(*, level_of=None, on_sample=None, interval=60.0)` | once, in the app's lifespan. `level_of` defaults to `backoff.level`; without that module the level is 0 |
 | `resources.stop()` | once, at a clean stop |
 | `resources.note_request()` | once for each request that goes to a provider, **inside its request scope**. Without this call the four figures "paused" and "kind of login" stay null; with calls on only some paths they do not add up to `requests` |
-| `resources.note_level(event)` | when the level changes: `{"from", "to", "limit", "value", "by", "ts"}`, the events `backoff` returns. Written at the next minute or at `stop()` |
+| `resources.note_level(event)` | when the level changes: `{"from", "to", "limit", "value", "by", "ts"}`, the events `backoff` returns. Written at once by the recorder's thread (from `on_sample`: before the round ends) |
 | `resources.level_events(since_ms=0)` | after `start`, to give `backoff.restore` the recorded changes |
 
 `on_sample` is not what `backoff.observe` takes (`{ts, values: {limit id: figure}, requests_10m, pressure}`): the
