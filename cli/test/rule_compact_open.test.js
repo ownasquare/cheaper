@@ -4,9 +4,12 @@ const test = require('node:test');
 const assert = require('node:assert');
 const fs = require('fs');
 const path = require('path');
+const { spawnSync } = require('child_process');
 
+const RC = require('../src/rule_compact');
+const WATCH = require('../src/rule_watch');
 const stores = require('../src/stores');
-const { world, put, cleanup } = require('./helpers/rule_models');
+const { world, read, put, cleanup } = require('./helpers/rule_models');
 
 test.after(cleanup);
 
@@ -27,4 +30,38 @@ test('a work folder goes as a whole, judged by its newest file (M21)', () => {
   const got = stores.prune('rule_compact_work', now, { roots, env: {} });
   assert.deepStrictEqual(got.removed.sort(), left.sort());
   assert.ok(used.every((f) => fs.existsSync(f)), 'a folder in use keeps its old files');
+});
+
+// A loaded set, then a feature store that cannot be read: the originals come back, the choice cannot be kept.
+async function setWithBadStore() {
+  const w = world();
+  await WATCH.sync({ ...w.o, auto: true });
+  assert.strictEqual(w.installed().length, 2);
+  put(w.features, 'not json');
+  return w;
+}
+
+test('`off` says that the choice could not be stored, and fails (M19)', async (t) => {
+  const w = await setWithBadStore();
+  const lines = [];
+  t.mock.method(console, 'log', (...a) => lines.push(a.join(' ')));
+  const before = process.exitCode;
+  RC.run(['off'], w.o);
+  const code = process.exitCode;
+  process.exitCode = before;
+  t.mock.restoreAll();
+  assert.strictEqual(code, 1);
+  assert.match(lines.join('\n'), /features\.json cannot be read, so the choice cannot be stored/);
+  assert.ok(!(JSON.parse(read(w.settings)).claudeMdExcludes || []).length, 'the originals load again');
+  assert.strictEqual(read(w.features), 'not json');
+});
+
+test('`uninstall rule-compact` says that the choice could not be stored (M19)', async () => {
+  const w = await setWithBadStore();
+  const src = path.join(__dirname, '..', 'src');
+  const code = `require(${JSON.stringify(path.join(src, 'autostart'))}).disable = () => ({ ok: true, msg: 'autostart -> (stub)' });`
+    + `require(${JSON.stringify(path.join(src, 'uninstall'))}).run(['rule-compact']);`;
+  const env = { PATH: '/usr/bin:/bin', HOME: w.home, USERPROFILE: w.home, CLAUDE_CONFIG_DIR: w.claude };
+  const r = spawnSync(process.execPath, ['-e', code], { env, cwd: w.home, encoding: 'utf8', timeout: 60000 });
+  assert.match(r.stdout + r.stderr, /2 original\(s\) load again.*NOT stored as off: .*features\.json cannot be read/);
 });

@@ -49,6 +49,7 @@ Tests of these: `cli/test/rule_compact_ends.test.js`.
 `off()` answers `ok` for the restore alone and names a choice it could not keep in `unstored`. The command
 `cheaper rules compact off` reports that as a failure, as before. `uninstall rule-compact` now reports the restore and
 removes the one-day line and the run folder: such a store reads as off (FR-001), so nothing is built from it.
+Both messages (`NOT stored as off: ...`, and the command's failure) are held by `cli/test/rule_compact_open.test.js` (M19).
 
 ## A set without its record, hooks off, a second config folder (max review M2, M3, M13, M16, 2026-12-30)
 

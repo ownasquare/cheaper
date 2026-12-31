@@ -56,6 +56,8 @@ const LIST = [
   ['F6 a guard with no record says nothing', G, [["const line = fs.existsSync(path.join(__dirname, 'manifest.json'))", 'const line = true']], [t('rule_watch')]],
   ['F8 the set-aside edits come first', G, [['const parts = [];', 'const parts = edited.length ? [`set aside: ${listed(edited)}`] : [];']], [t('rule_guard')]],
   ['M21 a work folder is pruned file by file', 'cli/src/stores.js', [["new Set(['rule_compact_work'])", 'new Set()']], [t('rule_compact_open')]],
+  ['M19 `off` that was not stored passes', C, [['const r = { ...got, ok: got.ok && !got.unstored };', 'const r = { ...got };']], [t('rule_compact_open')]],
+  ['M19 an uninstall does not say that `off` was not stored', 'cli/src/uninstall.js', [["${unstored ? '; NOT stored as off: ' + unstored : ''}", '']], [t('rule_compact_open')]],
 ];
 
 const run = (files) => {
