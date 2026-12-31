@@ -500,6 +500,43 @@ test('after a build by hand of one file nothing else is built before the notice 
   assert.deepStrictEqual(w.installed(), ['rules/billing-steps']);
 });
 
+// F2 (FR-003): off by a variable or a profile, a command for one file is refused. It stores no `on`, which would open
+// the run for every other file with no notice.
+test('off by a variable or the Quality profile, a build or install by hand is refused and stores nothing', async () => {
+  const RC = require('../src/rule_compact');
+  const quality = (overrides) => JSON.stringify({ version: 1, overrides, profile: { id: 'quality', members: {} } });
+  const ways = [
+    ['a variable', (w) => { w.env.CHEAPER_RULE_COMPACT = '0'; }, undefined],
+    ['the Quality profile', (w) => { byDefault(w); put(w.features, quality({})); }, undefined],
+    ['a stored off under Quality', (w) => { byDefault(w); put(w.features, quality({ rule_compact: 'off' })); }, 'off'],
+  ];
+  for (const [label, switchOff, stored] of ways) {
+    const w = world();
+    await sync(w);
+    const dirs = fs.readdirSync(w.dir).map((n) => path.join(w.dir, n)).filter((d) => fs.existsSync(path.join(d, 'meta.json')));
+    RC.restore(w.o);
+    later(w, DAY + HOUR);
+    switchOff(w);
+    const calls = w.calls().length;
+    const said = [];
+    assert.strictEqual((await WATCH.build([w.files['billing-steps']], { ...w.o, log: (l) => said.push(l) })).ok, false, label);
+    assert.match(said.join('\n'), /is off here/, label);
+    const got = await RC.install(dirs[0], w.o);
+    assert.deepStrictEqual([got.ok, /is off here/.test(got.reason)], [false, true], `${label}: ${got.reason}`);
+    assert.deepStrictEqual([w.calls().length, w.installed(), w.stored()], [calls, [], stored], label);
+  }
+});
+
+test('a build by hand after the notice and its day says that the other files are compacted too', async () => {
+  const w = world(['billing-steps', 'tone-notes']);
+  byDefault(w);
+  WATCH.noteNotice(w.o);
+  later(w, 2 * DAY);
+  const said = [];
+  await WATCH.build([w.files['billing-steps']], { ...w.o, log: (l) => said.push(l) });
+  assert.match(said.join('\n'), /By itself: the first notice is more than a day old, so other new and changed/);
+});
+
 // M13: the notice shown for one config folder is not one for another.
 test('a notice stands for the config folder it was shown in only', async () => {
   const w = world();

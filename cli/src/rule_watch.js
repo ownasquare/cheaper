@@ -85,6 +85,15 @@ const noticeOf = (x, state) => (usualFolder(x) ? state.noticeAt : (state.noticeI
 
 const switchState = (opts) => (switchOn(context(opts)) ? 'on' : 'off');
 
+/** For `build` and `install` by hand: what happens to the files they were not given. */
+function byItself(opts) {
+  const x = context(opts);
+  const others = 'other new and changed rule files are compacted in the background';
+  if (chosen(x.p)) return `By itself: you chose on, so ${others}.`;
+  return allowed(x, readState(x)) ? `By itself: the first notice is more than a day old, so ${others}.`
+    : 'By itself: nothing until the first notice in a Claude session and a day after it. This command covered the files named above only.';
+}
+
 // FR-025: work folders hold the user's rule text and go after 14 days, settings backups after 7 (stores.json). The
 // roots are this run's own folders, never the defaults, and a folder goes only when a removal here emptied it.
 function tidy(x) {
@@ -496,6 +505,8 @@ async function build(files, opts) {
   if (x.o.dryRun) return { ok: true, dryRun: true, built: [], estimate: total };
   const refused = require('./rule_compact').preflight(rcOptions(x), due.map((s) => s.path));
   if (refused) return fail(`Nothing was built, and no tokens were used: ${refused}`);
+  // Off, the guard would put the originals in the place of whatever was built.
+  if (!switchOn(x)) return fail(`Nothing was built: ${require('./rule_compact').SWITCHED_OFF}.`);
   fs.mkdirSync(x.dir, { recursive: true, mode: 0o700 });
   const release = core.tryLock(x.lockFile, LOCK_STALE_MS);
   if (!release) return fail('Another run is going on; try again when it has ended.');
@@ -508,9 +519,7 @@ async function build(files, opts) {
     for (const r of done) {
       log(`  ${r.path}: ${r.result}${r.why ? ` (${r.why})` : ''}, ${r.tokens} tokens${r.result === 'installed' ? `, ${r.bytesBefore} bytes to ${r.bytesAfter}` : ''}`);
     }
-    log(chosen(x.p)
-      ? 'By itself: you chose on, so other new and changed rule files are compacted in the background.'
-      : 'By itself: nothing until the first notice in a Claude session and a day after it. This command covered the files named above only.');
+    log(byItself(opts));
     return { ok: done.length === due.length && done.every((r) => r.result === 'installed'), built: done };
   } finally {
     release();
@@ -595,4 +604,4 @@ function alongside(argv, opts) {
   return run(['sync', ...flags, ...(at < 0 ? [] : ['--project', argv[at + 1]])], opts);
 }
 
-module.exports = { run, alongside, sync, build, skip, afterCommand, noteNotice, report, switchState, others, SYNC };
+module.exports = { byItself, run, alongside, sync, build, skip, afterCommand, noteNotice, report, switchState, others, SYNC };

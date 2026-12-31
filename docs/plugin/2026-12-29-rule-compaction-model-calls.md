@@ -72,9 +72,14 @@ A build by hand inherits the user's environment as typed. An automatic run uses 
 - Automatic limits: 10,000 estimated tokens of swappable text, 300,000 tokens in 24 hours, one run at a
   time, 20 minutes; no further call once the day's total is reached (one call can end past it). Unavailable: wait 1, 4, then 24 hours, then pause 7 days.
 - Before the first notice nothing is built (`noteNotice()` is T007's to call). The run comes a day
-  after it, or at once if the user chose `on` (store or variable) or ran a build.
+  after it, or at once if the user chose `on` (store or variable). A build or install by hand covers its own files
+  and stores no `on`.
 - A stored `off` with a set installed restores it; an entry removed by hand does too (`settle()`).
-- `build` by hand ignores the floor, the waits and the day's limit, not the lock or a stored `off`.
+- `build` by hand ignores the floor, the waits and the day's limit, not the lock or the switch.
+- `build` and `install` by hand are refused while the switch is off by a variable or the Quality profile (and `build`
+  while it is off by choice), with how to switch it on. `install` removes a stored `off`, and is refused, keeping it, if
+  the feature would still be off. Their last line says what happens to the other files (`byItself()`). Before the Fable
+  review a command for one file stored `on` there, and every other file followed with no notice.
 - After an automatic install the stored `on` that `install` writes is removed again, so that the
   variable and the default keep deciding (FR-001).
 

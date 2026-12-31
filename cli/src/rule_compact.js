@@ -1200,18 +1200,24 @@ async function install(dir, opts) {
 
 const storedOff = (p) => ((readStore(p).doc || {}).overrides || {}).rule_compact === 'off';
 
-// A command by hand must not leave its set to be taken back at the next look. That is not a choice to compact the
-// other files by itself, so no `on` is stored: a stored `off` is removed, and `on` is written only if that is not enough.
+const SWITCHED_OFF = 'rule compaction is off here (your stored choice, CHEAPER_RULE_COMPACT or the Quality profile); '
+  + 'switch it on in the Features tab (`cheaper features open`) first';
+
+// A command by hand must not leave its set to be taken back at the next look, so it removes a stored `off`. It never
+// stores `on`, which would be the yes for every other file too (FR-003): off by a variable or a profile it is refused.
 function keepOn(p, o) {
   const s = readStore(p);
   if (!s.ok) return `${p.features} cannot be read, so the choice cannot be stored`;
-  if (s.doc.overrides.rule_compact === 'off') {
+  const wasOff = s.doc.overrides.rule_compact === 'off';
+  if (wasOff) {
     delete s.doc.overrides.rule_compact;
     require('./tool_diet').writeJsonAtomic(p.features, s.doc, s.text, 0o600);
   }
   const guard = require('../assets/plugin/hooks/rule_guard');
   const on = guard.stateOf('rule_compact', { ...p.env, CHEAPER_FEATURES_FILE: p.features }, o.defaultOn === undefined ? guard.DEFAULT : o.defaultOn);
-  return on ? null : storeChoice(p, 'on');
+  if (on) return null;
+  if (wasOff) storeChoice(p, 'off'); // refused: the user's choice stays
+  return SWITCHED_OFF;
 }
 
 async function checkedInstall(p, o, m, item, marker, offBefore) {
@@ -1338,7 +1344,7 @@ function run(argv, opts) {
     return install(args[1], o).then((r) => said(r, json, r.ok && [
       `${r.key}: ${r.sourceBytes} bytes to ${r.copyBytes}; the self-check passed`,
       `added to ${r.settings}: claudeMdExcludes and one SessionStart hook; rule compaction is on`,
-      'this command covers that file only; other files are compacted by themselves only after the first notice in a Claude session',
+      require('./rule_watch').byItself(o),
       'new sessions load the copy; `cheaper rules compact off` takes it back']));
   }
   if (sub === 'off' && args.length === 1 && answers === null) {
@@ -1359,4 +1365,4 @@ function run(argv, opts) {
   process.exitCode = 1;
 }
 
-module.exports = { sweep, proveSwap, idle, exclusionsOf, managedFileOf, lost, upkeep, setDirs, run, preflight, status, compare, refusal, loadedFiles, install, off, settle, selfCheck, restore: restoreAll, drop, folderBroken, renderStatus };
+module.exports = { SWITCHED_OFF, sweep, proveSwap, idle, exclusionsOf, managedFileOf, lost, upkeep, setDirs, run, preflight, status, compare, refusal, loadedFiles, install, off, settle, selfCheck, restore: restoreAll, drop, folderBroken, renderStatus };
