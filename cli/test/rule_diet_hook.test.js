@@ -44,7 +44,8 @@ function sandbox(t) {
   t.after(() => {
     T.SYNC.start = realStart;
     for (const k of ENV_KEYS) { if (saved[k] === undefined) delete process.env[k]; else process.env[k] = saved[k]; }
-    fs.rmSync(root, { recursive: true, force: true });
+    // The real-CLI test leaves a child that may still be writing here (ENOTEMPTY on CI): retry.
+    fs.rmSync(root, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 });
   });
   const record = (projects) => {
     fs.mkdirSync(path.join(home, '.cheaper'), { recursive: true });
