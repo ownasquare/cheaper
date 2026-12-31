@@ -343,8 +343,41 @@ and copied to `cli/test/fixtures/`; the copies in `cheaper-web` and `cheaper-des
 
 ## On/off switch (dashboard)
 
-The Features tab has a "Use a savings profile" switch above Speed, Balanced and Quality. It is on only
-when a choice is stored (`selected.source == "chosen"`). Turning it off sends `{"profile": null}`;
-turning it on applies the radio that is showing. Before this, Balanced looked selected and there was no
-way to turn a profile off from the screen. Test: `cli/test/profile_dashboard.test.js`. T074 changes it to send
-`{"enabled": false}`.
+Spec 002 T074 (FR-057, FR-059), contract
+[profile-and-build.md](../../specs/002-feature-evaluation/contracts/profile-and-build.md) "Screens". The owner's decision:
+turning the profile off pauses it, and on brings the last choice back. The desktop app gets the same control, because its
+window loads this page. File: `cli/assets/gateway/app/dashboard.html` (the `PROFILES` CSS and script blocks and the
+`#savingsProfile` fieldset).
+
+**What the reader sees.** One switch, "Use a savings profile", above Speed, Balanced and Quality: a native checkbox with
+`role="switch"`, so it has a name and an on or off state for screen readers and works with the keyboard. Its position is the
+gateway's `enabled`.
+
+- On: the profile in use is selected.
+- Off: the three are dimmed by colour tokens (`--muted` on `--bg`, never opacity) and show `last`, or nothing if there is
+  none. They still work: picking one switches the profile on with that choice.
+- Under the three: "Switches on N features. Changes apply to new conversations." When N is 0 the gateway's `why_none` stands
+  in place of the count, because it has several reasons (the "no evidence" sentence only when it gives none). With the kill
+  switch on, the reason is already the status line and is not repeated.
+- `by_hand` not empty: "Still on, because you switched them on yourself: ...", followed by `cheaper resources --level 3`,
+  what it costs, and that the command is not built yet (the same words as `cheaper profile show`).
+- `not_fitting` not empty: "Kept, but over the limit of 12: ...".
+
+**What it sends.** `{"enabled": false}` and `{"enabled": true}`; it no longer sends `{"profile": null}` to turn off. A radio
+choice still waiting when the switch is turned on is sent instead of the bare "on". The switch offers no Undo (flip it back).
+Undo of a choice made while off sends `{"enabled": false}`; the new choice then stays as `last`, the previous one is not
+restored as `last`. `{"profile": null}` is sent only as the Undo of a first choice on a gateway without `enabled`.
+
+**Failures and older gateways.** A refused or unreachable save shows why and the switch and radios go back before the list is
+re-read. Without patch A7 in `app.py` the listing has the new fields but the PUT refuses `enabled` with `bad_json`; the page
+then says the gateway cannot turn the profile on or off yet. A gateway whose `profile` has no boolean `enabled` shows no
+switch, no sentence, and the radios as before.
+
+**Needs.** `tasks.md` lists T062 (machine and money on the dashboard) before this task. The switch does not depend on it and
+was built without it.
+
+**Affected and tests.** `cli/test/profile_dashboard.test.js` (the switch cases) and
+`cli/assets/gateway/tests/test_dashboard_contrast.py` (off-state contrast). Also reading this page:
+`cli/test/html.test.js`, `cli/test/ui_pattern.test.js`, `scripts/profiles_mutation_check.py`. No gateway code changed. The
+tests had not been run when this was committed (another thread runs all suites). The light, dark, phone and desktop visual
+check is not done yet.

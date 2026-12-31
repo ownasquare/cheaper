@@ -192,7 +192,7 @@ test('profile dashboard: three quick changes send exactly one PUT, after 350 ms,
 test('profile dashboard: choosing what is already in effect sends nothing', async () => {
   const d = driver([]);
   const p = FX.shipped_default.profile;
-  d.m.spRender({ ...p, selected: { ...p.selected, source: 'chosen' }, options: p.options.map((o) => ({ ...o, pending: 0, pending_total: 0 })) });
+  d.m.spRender({ ...p, enabled: true, selected: { ...p.selected, source: 'chosen' }, options: p.options.map((o) => ({ ...o, pending: 0, pending_total: 0 })) });
   d.m.initFeaturesUi();
   d.choose(1);
   await d.live()[0].fn();
@@ -243,7 +243,7 @@ test('profile dashboard: Undo is offered for 10 s after a change, restores what 
   d.click({ 'data-sp-act': 'undo' });
   await settle();
   const undo = d.calls.filter((c) => c.init && c.init.method === 'PUT')[1];
-  assert.deepStrictEqual(JSON.parse(undo.init.body), { profile: null }, 'undo to "never chose" clears the stored choice');
+  assert.deepStrictEqual(JSON.parse(undo.init.body), { enabled: false }, 'undo of a choice made while off goes back to off');
   assert.ok(!/data-sp-act="undo"/.test(d.els.spStatus.innerHTML), 'no Undo of an Undo');
 });
 
@@ -357,25 +357,177 @@ test('profile dashboard: initFeaturesUi wires the control, and a page without it
   bare.spInit(); bare.spRender(FX.default.profile);          // neither throws when the element is missing
 });
 
-test('profile dashboard: the switch is off until a profile is chosen, and sends the choice or clears it', async () => {
-  assert.match(FIELDSET, /<input type="checkbox" id="spOn" name="savingsProfileOn" role="switch">/);
-  const base = FX.default.profile;
+// ---- The on/off switch (spec 002 T074, contracts/profile-and-build.md "Profile switch" and "Screens") ----
+
+const SENTENCE = 'No feature has enough evidence yet, so nothing is switched on.';
+// The gateway's answer while paused, after `last` was chosen (from the real applied_exact state).
+const offState = (last) => ({ ...FX.applied_exact.profile, enabled: false, last, switched_on: 0,
+  why_none: 'Nothing is switched on while the profile is off.', selected: { id: 'balanced', source: 'default', applied_at: null },
+  status: { kind: 'default', text: 'The savings profile is off.', action: null } });
+const onState = (id) => ({ ...FX.applied_exact.profile, enabled: true, last: id, selected: { id, source: 'chosen', applied_at: 1 } });
+const answer = (p) => ok({ profile: p, previous: { id: null, source: 'default' }, changed: { on: 0, shadow: 0, released: 0 }, kill_switch: false });
+const listing = (p) => ok({ features: [], profile: p });
+const bodies = (d) => d.calls.filter((c) => c.init && c.init.method === 'PUT').map((c) => JSON.parse(c.init.body));
+const flip = (d, on) => { const sw = d.document.getElementById('spOn'); sw.checked = on; d.box().listeners.change({ target: { name: 'savingsProfileOn', checked: on } }); };
+const sw = (d) => d.document.getElementById('spOn');
+const row = (d) => d.document.getElementById('spSwitchRow');
+const lines = (d) => d.document.getElementById('spLines').innerHTML;
+
+test('profile dashboard switch: one labelled native checkbox with the switch role sits above the three, hidden until the gateway can pause', () => {
+  assert.match(FIELDSET, /<label class="sp-switch" id="spSwitchRow" hidden><input type="checkbox" id="spOn" name="savingsProfileOn" role="switch"><span>Use a savings profile<\/span><\/label>/);
+  assert.ok(FIELDSET.indexOf('id="spOn"') < FIELDSET.indexOf('class="sp-opts"'), 'above the three');
+  assert.ok(FIELDSET.indexOf('class="sp-opts"') < FIELDSET.indexOf('id="spLines"'), 'the sentence is under them');
+  assert.ok(!/tabindex="-1"|<input[^>]*disabled/.test(FIELDSET), 'reachable and usable by keyboard');
+});
+
+test('profile dashboard switch: Speed, off, reload, on, Speed', async () => {
+  const d = driver([answer(onState('speed')), listing(onState('speed')), answer(offState('speed')), listing(offState('speed'))]);
+  d.m.spRender(FX.shipped_default.profile);
+  d.m.initFeaturesUi();
+  d.choose(0);
+  await d.live()[0].fn();
+  assert.strictEqual(sw(d).checked, true);
+  assert.strictEqual(d.box().attrs['data-sp-on'], 'true');
+  flip(d, false);
+  await settle();
+  assert.deepStrictEqual(bodies(d), [{ profile: 'speed' }, { enabled: false }]);
+  assert.strictEqual(sw(d).checked, false);
+  assert.strictEqual(d.box().attrs['data-sp-on'], 'false', 'dimmed');
+  assert.deepStrictEqual(d.checked(), ['speed'], 'off still shows the last choice');
+  assert.ok(!/data-sp-act="undo"/.test(d.els.spStatus.innerHTML), 'the switch is its own undo');
+
+  const e = driver([answer(onState('speed')), listing(onState('speed'))]);   // reload: a fresh page on the stored state
+  e.m.spRender(offState('speed'));
+  e.m.initFeaturesUi();
+  assert.strictEqual(sw(e).checked, false);
+  assert.strictEqual(row(e).hidden, false);
+  assert.deepStrictEqual(e.checked(), ['speed']);
+  flip(e, true);
+  await settle();
+  assert.deepStrictEqual(bodies(e), [{ enabled: true }]);
+  assert.strictEqual(sw(e).checked, true);
+  assert.deepStrictEqual(e.checked(), ['speed']);
+});
+
+test('profile dashboard switch: off with no last choice shows none, and never sends the forgetting body', async () => {
+  const d = driver([answer(onState('balanced')), listing(onState('balanced'))]);
+  d.m.spRender(offState(null));
+  d.m.initFeaturesUi();
+  assert.deepStrictEqual(d.checked(), []);
+  flip(d, true);
+  await settle();
+  assert.deepStrictEqual(bodies(d), [{ enabled: true }]);
+});
+
+test('profile dashboard switch: flipping it while a choice is still waiting sends that choice, or just off', async () => {
+  const d = driver([answer(onState('quality')), listing(onState('quality'))]);
+  d.m.spRender(offState('speed'));
+  d.m.initFeaturesUi();
+  d.choose(2);
+  flip(d, true);
+  await settle();
+  assert.deepStrictEqual(bodies(d), [{ profile: 'quality' }]);
+  assert.strictEqual(d.live().filter((t) => t.ms === 350).length, 0, 'the waiting send is dropped');
+  const e = driver([answer(offState('speed')), listing(offState('speed'))]);
+  e.m.spRender(onState('speed'));
+  e.m.initFeaturesUi();
+  e.choose(2);
+  flip(e, false);
+  await settle();
+  assert.deepStrictEqual(bodies(e), [{ enabled: false }]);
+});
+
+test('profile dashboard switch: a failed save says so and the switch goes back, even when the re-read fails too', async () => {
+  for (const first of [{ reject: true }, { ok: false, status: 500, json: { error: 'store_unwritable' } }]) {
+    const d = driver([first, { reject: true }]);
+    d.m.spRender(onState('speed'));
+    d.m.initFeaturesUi();
+    flip(d, false);
+    await settle();
+    assert.strictEqual(sw(d).checked, true, 'back to on');
+    assert.deepStrictEqual(d.checked(), ['speed']);
+    assert.strictEqual(d.box().attrs['data-sp-on'], 'true');
+    assert.strictEqual(d.els.featuresAlert.hidden, false);
+    assert.ok(d.els.featuresAlert.textContent.length > 10);
+  }
+  const old = driver([{ ok: false, status: 400, json: { error: 'bad_json' } }, listing(offState('speed'))]);   // no patch A7 yet
+  old.m.spRender(offState('speed'));
+  old.m.initFeaturesUi();
+  flip(old, true);
+  await settle();
+  assert.strictEqual(sw(old).checked, false);
+  assert.match(old.els.featuresAlert.textContent, /cannot turn the savings profile on or off yet/);
+});
+
+test('profile dashboard switch: a second flip while the first is on its way changes nothing', async () => {
+  const d = driver([answer(offState('speed')), listing(offState('speed'))]);
+  d.m.spRender(onState('speed'));
+  d.m.initFeaturesUi();
+  flip(d, false);
+  flip(d, true);
+  assert.strictEqual(sw(d).checked, false, 'put back to what was sent');
+  await settle();
+  assert.deepStrictEqual(bodies(d), [{ enabled: false }]);
+});
+
+test('profile dashboard switch: an older gateway without `enabled` shows no switch and keeps the radios as before', async () => {
+  const old = JSON.parse(JSON.stringify(FX.applied_exact.profile));
+  for (const k of ['enabled', 'last', 'switched_on', 'why_none', 'by_hand', 'not_fitting']) delete old[k];
+  const d = driver([put(old, { id: null, source: 'default' }), listing(old), put(old, { id: 'quality', source: 'chosen' }), listing(old)]);
+  d.m.spRender(old);
+  d.m.initFeaturesUi();
+  assert.strictEqual(row(d).hidden, true);
+  assert.deepStrictEqual(d.checked(), ['quality']);
+  assert.notStrictEqual(d.box().attrs['data-sp-on'], 'false');
+  assert.strictEqual(lines(d), '');
+  d.choose(0);
+  await d.live()[0].fn();
+  d.click({ 'data-sp-act': 'undo' });
+  await settle();
+  assert.deepStrictEqual(bodies(d), [{ profile: 'speed' }, { profile: null }], 'the old undo is all an old gateway understands');
+});
+
+test('profile dashboard switch: under the three, how many features it switches on, or why none', () => {
   const d = driver([]);
-  d.m.spInit();
-  d.m.spRender(base);
-  const sw = d.document.getElementById('spOn');
-  assert.strictEqual(base.selected.source, 'default');
-  assert.strictEqual(sw.checked, false, 'the preselected default is not in effect');
+  d.m.spRender({ ...onState('quality'), switched_on: 3, why_none: null });
+  assert.match(lines(d), /Switches on 3 features\. Changes apply to new conversations\./);
+  d.m.spRender({ ...onState('quality'), switched_on: 1, why_none: null });
+  assert.match(lines(d), /Switches on 1 feature\. Changes apply to new conversations\./);
+  d.m.spRender(FX.shipped_default.profile);
+  assert.ok(lines(d).includes(SENTENCE), lines(d));
+  d.m.spRender({ ...FX.shipped_default.profile, why_none: null });
+  assert.ok(lines(d).includes(SENTENCE), 'the sentence stands in when the gateway gives no reason');
+  d.m.spRender(offState('speed'));
+  assert.ok(lines(d).includes('Nothing is switched on while the profile is off.') && !lines(d).includes(SENTENCE), lines(d));
+});
 
-  d.m.spRender({ ...base, selected: { ...base.selected, source: 'chosen' } });
-  assert.strictEqual(sw.checked, true);
+test('profile dashboard switch: features switched on by hand are named with the action that stops everything, and those that did not fit are named', () => {
+  const d = driver([]);
+  d.m.spRender(FX.custom.profile);
+  assert.ok(lines(d).includes('Still on, because you switched them on yourself: Shorter-answer hint (budget).'), lines(d));
+  assert.ok(lines(d).includes('cheaper resources --level 3 (not in this build yet)'));
+  assert.ok(lines(d).includes('Each edited conversation may then have one request refused and repeated.'));
+  assert.ok(!/over the limit/.test(lines(d)));
+  d.m.spRender({ ...FX.applied_exact.profile, not_fitting: ['Thirteenth', 'Fourteenth'] });
+  assert.ok(lines(d).includes('Kept, but over the limit of 12: Thirteenth, Fourteenth.'), lines(d));
+  assert.ok(!/Still on|level 3/.test(lines(d)));
+});
 
-  const sent = () => d.calls.filter((c) => c.path === '/api/v1/features/profile').map((c) => JSON.parse(c.init.body).profile);
-  sw.checked = false;
-  d.box().listeners.change({ target: { name: 'savingsProfileOn', checked: false } });
-  await new Promise((r) => setImmediate(r));
-  d.m.spRender(base);
-  d.box().listeners.change({ target: { name: 'savingsProfileOn', checked: true } });
-  await new Promise((r) => setImmediate(r));
-  assert.deepStrictEqual(sent(), [null, base.selected.id]);
+test('profile dashboard switch: the new strings are escaped and name no plan or price', () => {
+  const d = driver([]);
+  d.m.spRender({ ...offState('speed'), why_none: '<img src=x>', by_hand: ['<svg onload=x>'], not_fitting: ['<script>y</script>'] });
+  assert.ok(!/<img|<svg|<script/.test(lines(d)), lines(d));
+  assert.match(lines(d), /&lt;img/);
+  for (const [name, state] of Object.entries(FX)) {
+    d.m.spRender(state.profile);
+    assert.ok(!PRICE_WORDS.test(lines(d)), name);
+  }
+});
+
+test('profile dashboard switch: off is drawn with colour tokens, never transparency, and hidden rows stay hidden', () => {
+  const css = HTML.slice(HTML.indexOf('/* PROFILES:BEGIN'), HTML.indexOf('/* PROFILES:END */'));
+  assert.match(css, /\.sp\[data-sp-on="false"\] \.sp-face\{[^}]*color:var\(--muted\)/);
+  assert.match(css, /\.sp\[data-sp-on="false"\] \.sp-in:checked \+ \.sp-face\{[^}]*border-color:var\(--muted\)/);
+  assert.match(css, /\.sp-switch\[hidden\]\{display:none;\}/);
+  assert.ok(!/opacity\s*:/.test(css));
 });
