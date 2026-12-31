@@ -283,6 +283,7 @@ or a `--port`-taking form is ever added to `HELP` without a matching row here.
 | `gateway stop` · `gateway status` | Stop it / ask whether it is running. |
 | `gateway restart [--port N]` | Stop it, wait for the port to genuinely come free, then start a fresh process. This is the remedy `cheaper status` and the stale-build warnings point you at when the installed files match the source but the *running* gateway is an older build. If the port never frees it exits non-zero and says what still holds it, rather than spawning a uvicorn that dies on `EADDRINUSE` seconds later and calling that a start. |
 | `gateway serve [--port N]` | Run the gateway in the **foreground** and exit with its status — the form a supervisor (launchd / systemd) is pointed at. Installs no deps; run `gateway prepare` first. |
+| `gateway serve --service` | How the start-up entry runs `serve`: it takes the port over from a gateway the service manager does not run. |
 | `gateway prepare` | Install the gateway's Python deps and refresh its files, **once**, before `serve`. Never run this from a service unit — inside a restart loop it hammers the package index and a machine that is offline at boot never comes up. |
 | `catalog refresh [--url URL]` | Fetch, validate, and atomically install the latest reviewed model/pricing/route catalog without upgrading Cheaper. HTTPS only; a malformed or older catalog cannot replace the last-good copy. |
 | `catalog status [--json]` | Show whether the bundled or runtime catalog is active, its `as_of` date, approved/quarantined model counts, and the last refresh state. |
@@ -313,8 +314,13 @@ or a `--port`-taking form is ever added to `HELP` without a matching row here.
 | `mcp [status\|sync\|restore [--forget-missing]\|keep <name>\|unkeep <name>] [--json] [--project <dir>]` | MCP diet, off by default (`CHEAPER_MCP_DIET` or the Features tab): which MCP servers this project's history never calls or names. With `on`, their tools are left out of its new sessions through `.claude/settings.local.json`; `keep` brings one back. See `docs/plugin/2026-12-29-mcp-diet.md`. |
 | `taglines [--all] [--harness <key>] [--remove] [--dry-run]` | Wire the Cheaper.app end-of-chat savings line into every supported harness (Claude Code is handled by the plugin instead). |
 | `compaction [--at <1-99>] [--harness <key>] [--all] [--remove] [--dry-run] [--json]` | Show each harness's auto-compaction threshold. `--at` sets one threshold in Claude Code, Gemini CLI and OpenCode (only settings confirmed in their docs, only in plain-JSON files); `--remove` restores what was there. Cheaper never picks the number. Compacting earlier means the model sooner stops seeing file contents and tool output from earlier in the chat. |
+| `connect [claude] [--observe\|--save] [--trials\|--no-trials] [--dry-run] [--yes] [--no-autostart] [--json]` · `connect status` | Route Claude's calls through Cheaper, only when you ask. **Not available in this build yet** (exits 2). |
+| `disconnect [claude] [--json]` | Turn that routing off for good. **Not available in this build yet** (exits 2). |
+| `resources [--period today\|7d\|30d] [--level 0\|1\|2\|3\|auto] [--keep-watching] [--json]` | What Cheaper costs this machine against what it saved. **Not available in this build yet** (exits 2). |
+| `scorecard [feature] [--decision keep\|fix\|remove\|hold] [--json]` | Each feature's judgement. **Not available in this build yet** (exits 2). |
+| `profile on` · `profile off` | Use a savings profile or stop using it. **Not available in this build yet**: prints the usage. |
 | `status [--verbose]` | Show what's installed, including exact stop-trippin rule state, and whether the gateway is running. |
-| `version` · `help` | Version / help. |
+| `version [--json]` · `help` | Version / help. `--json` prints version, commit and content ([identity](docs/local-build/identity.md)). |
 
 ### Model updates without app releases
 
