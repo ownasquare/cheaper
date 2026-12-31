@@ -447,3 +447,17 @@ test('T014: both ends: the guard of rule compaction finds the copy left out wher
   assert.deepEqual(sorted(p.file), bothOf(r));
   assert.equal(told(), false);
 });
+
+test('an exclusion that cannot be judged is not added again after the rule changed or the config folder moved', () => {
+  const r = rig();
+  const p = r.project('shop');
+  R.sync(p.o);
+  fs.writeFileSync(r.rule('tone-notes'), '`other_one` `other_two` `other_three`\n');
+  R.sync(Object.assign({}, p.o, { limitMs: 0 }));
+  assert.deepEqual(excluded(p.file), [r.rule('billing-steps')], 'changed rule');
+
+  const moved = path.join(r.home, 'claude-moved');
+  fs.cpSync(r.claudeDir, moved, { recursive: true, preserveTimestamps: true });
+  R.sync(Object.assign({}, p.o, { claudeDir: moved, limitMs: 0 }));
+  assert.deepEqual(excluded(p.file).filter((f) => f.startsWith(moved)), [], 'moved config folder');
+});

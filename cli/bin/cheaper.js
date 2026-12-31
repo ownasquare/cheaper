@@ -41,6 +41,9 @@ const HELP = `
     gateway status      Is the gateway running?
     gateway serve       Run it in the FOREGROUND and exit with its status — this is
                         what launchd/systemd supervise. Installs no deps.  --port N
+                        --service           how the start-up entry runs it: take the
+                                            port over from a gateway the service
+                                            manager does not run
     gateway prepare     Install the gateway's Python deps and refresh its files,
                         once, before "serve". Never run this from a service unit.
     catalog refresh     Fetch and atomically install the latest reviewed model,
@@ -103,8 +106,22 @@ const HELP = `
                         feature did, this chooses a group of them.
                         speed | balanced | quality   apply that profile
                         clear               forget the choice (the default again)
+                        on | off            use a profile or stop using it (not yet
+                                            in this build: prints the usage)
                         show --json         the gateway's profile object, as sent
                         Needs a running, current gateway.
+    connect [claude]    Route Claude's calls through Cheaper, only when you ask. Not
+                        available in this build yet. --observe | --save
+                        [--trials | --no-trials] --dry-run --yes --no-autostart
+                        --json. "connect status" shows coverage.
+    disconnect [claude] Turn that routing off for good. Not available in this build
+                        yet. --json
+    resources           What Cheaper costs this machine against what it saved. Not
+                        available in this build yet. --period today|7d|30d
+                        --level 0|1|2|3|auto  --keep-watching  --json
+    scorecard [feature] Each feature's judgement: keep, fix, remove or hold. Not
+                        available in this build yet.
+                        --decision keep|fix|remove|hold  --json
     savings             Realized savings by period, bucketed on WHEN THE CALLS
                         HAPPENED. Disjoint windows that add up to lifetime.
                         --json for machines.
@@ -195,7 +212,7 @@ const HELP = `
                         --dry-run  --json
     status              Show what's installed and running.
     help, --help        This help.
-    version, --version  Print version.
+    version, --version  Print version. --json: version, commit and content.
 
   ${c.bold('Quickstart')}
     npx cheaper peek          ${c.dim('# see what you WOULD have saved, from your logs')}
@@ -401,9 +418,18 @@ async function main() {
       console.log('');
       return;
     }
+    case 'connect':
+      return require('../src/connect').run(rest);
+    case 'disconnect':
+      return require('../src/connect').runDisconnect(rest);
+    case 'resources':
+      return require('../src/resources').run(rest);
+    case 'scorecard':
+      return require('../src/scorecard').run(rest);
     case 'version':
     case '--version':
     case '-v':
+      if (rest.includes('--json')) return console.log(JSON.stringify(require('../src/build_info').info()));
       return console.log('cheaper ' + VERSION);
     case 'help':
     case '--help':

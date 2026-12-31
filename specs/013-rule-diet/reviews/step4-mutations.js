@@ -130,9 +130,28 @@ const LIST = [
   ['text: refused', MCP, "if (s.refused) lines.push", "if (false) lines.push", /why nothing is switched off/],
   ['text: no servers', MCP, "if (!s.servers.length) lines.push", "if (false) lines.push", /there is no server/],
   ['text: instructions stay', MCP, "if (s.servers.some((x) => x.instructionsStay)) {", "if (false) {", /sends its instructions/],
+  // step 5 S8, then the planted faults of 013 T001 to T005
+  ['held same digest', RULE, "\n    && ownOf(a.sigs, r.name) === r.sig;", ";", /cannot be judged/, T14],
+  ['held same path', RULE, " && a.paths[a.names.indexOf(r.name)] === r.file", "", /cannot be judged/, T14],
+  ['T001 attachment read', RULE, "  const content = rec.message && rec.message.content;\n", "  const content = rec.message && rec.message.content;\n  if (rec.type === 'attachment') out.push(JSON.stringify(rec));\n", /planted in an attachment/, 'cli/test/rule_diet.test.js'],
+  ['T001 coverage ignored', RULE, "list.some((t) => !covers(state, t, r.name))) v =", "false) v =", /scan cut short/, 'cli/test/rule_diet.test.js'],
+  ['T002 every rule line removed', CORE, "const left = current.filter((x) => !values.has(x));", "const left = current.filter((x) => !values.has(x) && !String(x).includes('/rules/'));", /user's own|byte-identical/, T14],
+  ['T002 epoch', CORE, "rec.epoch !== x.epoch || ", "", /restore made between/, T14],
+  ['T003 no check before purge', UN, "if (!ok) blockedDiets.push", "if (false) blockedDiets.push", /gives a red row/, 'cli/test/rule_diet_uninstall.test.js'],
+  ['T004 daily stamp', 'cli/assets/plugin/hooks/thrift.js', "  if (now - stamps[key] < DAY_MS) return restore && 'restore';\n", "", /one sync a day/, 'cli/test/rule_diet_hook.test.js'],
+  ['T004 switch check', 'cli/assets/plugin/hooks/thrift.js', "  if (state === 'off' && !held) return false;\n", "", /off with nothing on record/, 'cli/test/rule_diet_hook.test.js'],
+  ['T005 state branch', 'cli/assets/gateway/app/features.py', "if f.id in CLIENT_SIDE and \"shadow\" in f.states:", "if False:", /every_state|kill_switch/, 'cli/assets/gateway/tests/test_rule_diet_feature.py'],
 ];
 
+const pytests = (files) => {
+  const out = spawnSync('python3', ['-m', 'pytest', '-q', '-rf', '-p', 'no:cacheprovider', ...files.map((f) => path.join(root, f))], { cwd: root, encoding: 'utf8', timeout: 240000 });
+  const text = out.stdout || '';
+  const count = (word) => Number((new RegExp('(\\d+) ' + word).exec(text) || [])[1] || 0);
+  return { why: [], total: count('passed') + count('failed'), red: [...text.matchAll(/^FAILED \S+?::(\S+)/gm)].map((m) => m[1]) };
+};
+
 const tests = (...files) => {
+  if (files[0].endsWith('.py')) return pytests(files);
   const out = spawnSync(process.execPath, ['--test', '--test-reporter=tap', ...files.map((f) => path.join(root, f))], { cwd: root, encoding: 'utf8', timeout: 240000 });
   const text = out.stdout || '';
   const why = [...text.matchAll(/^ *not ok \d+ - (.*)\n([\s\S]*?)\n *\.\.\.$/gm)].map((m) => {
