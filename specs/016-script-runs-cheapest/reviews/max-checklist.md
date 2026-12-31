@@ -201,8 +201,8 @@ fixed finding has a test and a planted fault of the same number in [mutations.js
     gateway's option to upgrade requests, can point the helper at another model.
   - A variable that is set only for the gateway, or only for Claude Code, is seen by one of them. With the kill switch
     given to the gateway alone, the list says off and sessions go on getting the line. The sibling switches do the same.
-- **M11 (P4), older than 016, fixed 2026-12-30 after the pass** (test in `cli/test/script_rule_install.test.js`; no
-  planted fault in mutations.js). `cli/src/install.js:43-46`, used at `:80` and `:125`: an entry goes as a whole
+- **M11 (P4), older than 016, fixed 2026-12-30 after the pass** (test in `cli/test/script_rule_install.test.js`; planted
+  fault "M11 a shared entry goes whole" in mutations.js). `cli/src/install.js:43-46`, used at `:80` and `:125`: an entry goes as a whole
   when one of its commands is ours. **Failure:** a person who added a command of their own to Cheaper's entry loses it at
   the next `cheaper install` or `uninstall`. Fix: filter `e.hooks`, and drop the entry only when none is left.
 - **M12 (P4), not fixed.** `cli/assets/plugin/skills/adaptive-model-router/SKILL.md:156` says "Three ready-made agents
