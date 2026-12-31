@@ -24,6 +24,7 @@ the user only, the line's text.
 | `<class>_lost`, `<class>_added` | strength class: forbid, require, advise, allow, only, except, condition, ask |
 | `comparison_flipped`, `comparison_lost`, `comparison_added` | "at least" or "at most" beside a number |
 | `number_invented`, `date_invented`, `code_invented`, `url_invented`, `path_invented` | in the copy, not in the source |
+| `variable_invented` | a variable name in plain text (`$NAME`, or capitals joined by `_`) that the source does not hold (FR-008; `rule_compact_open.test.js`). A lower-case name, or one word of capitals without `$`, is left to the reviewer |
 | `wordforword_changed` | a quoted string or `NAME=v1` marker is not byte for byte |
 | `repetition_elsewhere` | a repetition names another file |
 | `signal_lost`, `first_line`, `moved_missing`, `linked_loads`, `linked_unreadable` | FR-010 |

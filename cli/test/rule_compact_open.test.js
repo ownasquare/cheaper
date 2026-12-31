@@ -8,6 +8,7 @@ const { spawnSync } = require('child_process');
 
 const RC = require('../src/rule_compact');
 const WATCH = require('../src/rule_watch');
+const L = require('../src/rule_ledger');
 const stores = require('../src/stores');
 const { world, read, put, cleanup } = require('./helpers/rule_models');
 
@@ -86,3 +87,21 @@ for (const [how, change] of Object.entries(GROWN)) {
     assert.strictEqual(read(file), text);
   });
 }
+
+// One compacted line, checked against its source; the first copy line names the linked document.
+function codes(sourceLine, copyLine) {
+  const source = `# billing-steps\n${sourceLine}\n`;
+  const copy = `Full wording: /invented/billing-steps.md\n# billing-steps\n${copyLine}\n`;
+  const entries = [{ from: 1, to: 1, how: 'verbatim', at: [2, 2] }, { from: 2, to: 2, how: 'compacted', at: [3, 3] }];
+  const ledger = { source: { sha: L.sha(source) }, copy: { sha: L.sha(copy) }, entries };
+  return L.check({ source, copy, ledger }).findings.map((f) => f.code);
+}
+
+test('a variable name added in plain text is a finding; one the source holds is not (FR-008)', () => {
+  const line = 'Send the invoice with the INVOICE_TOKEN value from HOME.';
+  for (const added of ['Send the invoice with INVOICE_TOKEN and BILLING_KEY from HOME.', 'Send the invoice with INVOICE_TOKEN from $BILLING.',
+    'Send the invoice with INVOICE_TOKEN from ${BILLING_DIR}.']) assert.deepStrictEqual(codes(line, added), ['variable_invented'], added);
+  for (const honest of ['Send invoice with INVOICE_TOKEN from HOME.', 'Send invoice with $INVOICE_TOKEN from ${HOME}.']) {
+    assert.deepStrictEqual(codes(line, honest), [], honest);
+  }
+});
