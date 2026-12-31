@@ -12,19 +12,60 @@
 
 ## A. Cheap checks first
 
-- [ ] A1 `reviews/mutations.js`: did it change since `7f70d19f`, and does any of its 10 faults stand in a fix of M1 to M7?
-- [ ] A2 `4e575657..5b7276b7` is documents only; no plugin file changed after the manifest commit `e0e148b0`
-- [ ] A3 The tests the max review named as holding a finding (`rule_watch.test.js:104`, `:218-220`): turned round, not deleted
+- [x] A1 `reviews/mutations.js`: did it change since `7f70d19f`, and does any of its 10 faults stand in a fix of M1 to M7?
+  - Reading. Last changed by `cd28589f`, which is older than `7f70d19f`. All 10 faults stand in code of T001, T002, T004,
+    T005 and T013 as first built. So "10 of 10 killed at `4e575657`" shows that those older lines are still held after
+    the fixes. It holds no line of any fix: none of M1 to M20 has a planted fault (F9).
+- [x] A2 `4e575657..5b7276b7` is documents only; no plugin file changed after the manifest commit `e0e148b0`
+  - Reading, no finding. Four files, all documents; `git diff e0e148b0 5b7276b7 -- cli/assets/plugin` is empty.
+- [x] A3 The tests the max review named as holding a finding (`rule_watch.test.js:104`, `:218-220`): turned round, not deleted
+  - Reading. `:218-220` is turned round: a set without its record now has to start a look (`:220-221`), and no look only
+    once the settings hold nothing of it. `:104` is unchanged and still right as the fix was made: a reply that is never
+    valid is asked for again a day later, by design; what changed is that it counts tokens. No test asks for that count
+    on a reply that is not JSON (only on a slow call, `:525`).
 
 ## B. High fixes: closes its scenario, opens no new one, its test can fail
 
-- [ ] B1 M1 `c6f778ba`: a pattern that leaves out only the copy
-- [ ] B2 M2 `caa70c89`, `7839cf71`: a loaded set without its record; the second list; the `|| echo`
-- [ ] B3 M3 `caa70c89`: hooks switched off after an install; no `node`
-- [ ] B4 M4 `b21008d3`, `17a9d7bc`: what an automatic call inherits
-- [ ] B5 M5 `797fb678`: a notice nobody reads; per config folder
-- [ ] B6 M6 `797fb678`, `4e575657`: uninstall during a run
-- [ ] B7 M7 `653d3941`, `7839cf71`: a copy that cannot be installed is not paid for again
+- [x] B1 M1 `c6f778ba`: a pattern that leaves out only the copy
+  - Reading. Closed for the user's and the managed file: refused before a build (`rule_compact.js:182`), taken back by the
+    look (`rule_watch.js:220-229`), and named by the guard where a project or a later entry does it
+    (`rule_guard.js:321-324`). The three tests can fail (`rule_compact_install.test.js:334`, `rule_watch.test.js:410`,
+    `rule_guard.test.js:354`).
+  - Low (F8): the guard reads `[abc]` and `!(a)` in a pattern as plain text (`rule_guard.js:254`). Whether the program
+    honours them in `claudeMdExcludes` is `unverified`; if it does, such a pattern over the copy alone is M1 again with no
+    line. The guard's line is cut at 600 characters and the "read this now" parts come after the list of set-aside edits
+    (`rule_guard.js:360-371`), so three long paths there can push them out.
+- [x] B2 M2 `caa70c89`, `7839cf71`: a loaded set without its record; the second list; the `|| echo`
+  - Reading and probe. Closed: record folder deleted or record damaged, with the list: `off`, uninstall and the look
+    restore. Without the list nothing is taken out, the entries are named and the command fails. Record and list are
+    written in an order that a kill between them does not turn into "lost" (`rule_compact.js:726`, `:849-850`).
+  - Low (F6, probe): only `manifest.json` deleted, guard still there. The hook then exits 0 and says nothing, so the
+    `echo` does not speak; the place keeps the old copy, an edited source is not noticed, and the original stays left out
+    until a look runs. `rule_guard.js:307`.
+- [x] B3 M3 `caa70c89`: hooks switched off after an install; no `node`
+  - Reading and probe. A look that runs restores (`rule_compact.js:989-990`, both `disableAllHooks` and
+    `allowManagedHooksOnly`), and afterwards no call is paid for (`preflight`). The `echo` test runs the real entry.
+  - Medium (F4, probe): the look that would do it is not started by a `cheaper` command for a set that was built by
+    hand before a notice counted. With hooks off the plugin's hook does not run either, so nothing restores.
+- [x] B4 M4 `b21008d3`, `17a9d7bc`: what an automatic call inherits
+  - Reading and probe. Closed for the variables named `ANTHROPIC_*`, `AWS_BEARER_TOKEN_*`, `CLAUDE_CODE_USE_*`, for the
+    settings files' `env` keys of that kind and for `apiKeyHelper`. The tests can fail and print no value.
+  - High (F1, probe and the program's documentation): the list is by name, and one documented token variable with
+    another prefix is on neither list.
+- [x] B5 M5 `797fb678`: a notice nobody reads; per config folder
+  - Reading, no finding. Both notices sit behind the same test of the entrypoint (`thrift.js:440`), the stamp is kept per
+    resolved config folder on both sides (`thrift.js:436-437`, `rule_watch.js:83-84`), and an unknown entrypoint counts
+    as unattended. The hook test can fail. The hook's own per-folder reading has no test; the look's has (`:482`).
+- [x] B6 M6 `797fb678`, `4e575657`: uninstall during a run
+  - Reading, no finding of weight. The run asks "is the lock mine" by process id, at every poll of a call, after each
+    file and under the set's lock before any write (`rule_watch.js:358-359`, `:321`, `rule_compact.js:1227`). An uninstall
+    that meets a held set lock fails aloud. Nothing starts a new run after an uninstall.
+  - Low (F8): an `install <work folder>` by hand has only its marker. An uninstall that passed `idle()` just before that
+    install took the lock can remove record and guard while the install writes the settings. A window of milliseconds.
+- [x] B7 M7 `653d3941`, `7839cf71`: a copy that cannot be installed is not paid for again
+  - Reading. Closed: self-check and foreign-file check before the first call; a passed folder is used again only after
+    today's program check and the digests of source and copy agree (`rule_watch.js:260-271`, `rule_compact.js:666-668`).
+  - Medium (F3, probe): a new way to pay again came with the M11 part of the same commit.
 
 ## C. Other fix commits
 
