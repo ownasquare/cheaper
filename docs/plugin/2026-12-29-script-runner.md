@@ -257,3 +257,7 @@ yet.**
 the old-plugin case of Limits (read in `install.js` and `script_rule.js`, not run); whether a `cd` in front of a command
 changes what permission is asked for; the screenshots of the row, which were not opened again; everything the earlier
 sections list as not verified.
+
+## Install from `5b7276b7` (2026-12-30)
+
+The coordinating thread installed the CLI, gateway and plugin from this commit and restarted the gateway. Read back here: plugin 0.5.43 enabled; `cheaper doctor` 0 failing, 2 warnings (both about sealing old log files); the stored switches show `script_runner` on and `rule_compact` off. T009 stays open: its acceptance tests, the `code_sha` and features-route readback and the screenshots of the installed dashboard were not done.
