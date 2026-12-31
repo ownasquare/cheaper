@@ -74,6 +74,7 @@ const LIST = [
   ['E9 a setup changed during a run is not seen', R, [['const elsewhere = o.elsewhere && o.elsewhere();', 'const elsewhere = null;']], [t('rule_login_env')]],
   ['F8 an uninstall leaves the mark of an install', 'cli/src/uninstall.js', [['for (const n of marks) removePath(path.join(root, n));', '']], [t('rule_compact_ends')]],
   ['F8 a second off during an install is lost', C, [['if (offBefore && storedOff(p) && storeStamp(p) !== storeBefore) {', 'if (false) {']], [t('rule_compact_install')]],
+  ['T008 status says an installed source can be swapped', C, [["f.installed ? '  swapped: a copy of it is installed' : '  can be swapped'", "'  can be swapped'"]], [t('rule_compact_open')]],
 ];
 
 const run = (files) => {

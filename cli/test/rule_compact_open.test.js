@@ -105,3 +105,13 @@ test('a variable name added in plain text is a finding; one the source holds is 
     assert.deepStrictEqual(codes(line, honest), [], honest);
   }
 });
+
+test('`status` says that an installed source is swapped, also before a session has recorded what loaded', async () => {
+  const w = world();
+  await WATCH.sync({ ...w.o, auto: true });
+  w.rule('shed-rota');
+  const out = RC.renderStatus(RC.status(w.o));
+  const line = (name) => out.split('\n').find((l) => l.includes(`${name}.md  `));
+  assert.match(line('billing-steps'), /swapped: a copy of it is installed/);
+  assert.match(line('shed-rota'), /can be swapped/);
+});

@@ -232,9 +232,13 @@ function status(opts) {
   const ctx = {
     ...exclusionsOf(p, o, manifest.paths), record: manifest, places: placesOf(p, manifest.sources), folderSwap: folderSwapOf(o),
   };
+  const installed = new Set(Object.values(manifest.sources).map((s) => s && s.path));
   const files = (loaded ? loaded.files : diskFiles(p)).map((f) => {
     const reason = refusal(p, f.path, ctx);
-    return { path: f.path, type: f.type, bytes: f.bytes, tokens: estTokens(f.chars), swappable: !reason, reason: reason || undefined };
+    return {
+      path: f.path, type: f.type, bytes: f.bytes, tokens: estTokens(f.chars), swappable: !reason, reason: reason || undefined,
+      installed: installed.has(f.path) || undefined,
+    };
   });
   const sum = (list) => list.reduce((n, f) => n + f.bytes, 0);
   let source = 0;
@@ -1263,7 +1267,7 @@ function renderStatus(s) {
     + (s.session ? ' (' + s.session + ')' : ''))];
   for (const f of s.files) {
     out.push(`    ${f.path}  ${f.bytes} bytes (measured), ~${f.tokens} tokens (estimated)`
-      + (f.reason ? c.dim('  not swapped: ' + f.reason) : c.green('  can be swapped')));
+      + (f.reason ? c.dim('  not swapped: ' + f.reason) : c.green(f.installed ? '  swapped: a copy of it is installed' : '  can be swapped')));
   }
   out.push(`  ${s.loadedBytes === null ? 'listed on disk' : 'loaded'} ${s.listedBytes} bytes (measured); can be swapped ${s.swappableBytes} bytes`);
   if (s.ratio === null) out.push('  no copy is loaded, so there is no ratio');
