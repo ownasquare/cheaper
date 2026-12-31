@@ -12,6 +12,8 @@ is `cheaper@0.4.2`.
 ### Fixed
 - **Rule compaction:** `cheaper uninstall cli` now restores your original rules before it removes the command, and keeps
   the command if that fails. Before, the originals stayed left out with no command to bring them back.
+- **Dashboard on a phone:** in Reports, "not covered" is no longer printed over its label, and in Monitor the Chats
+  table scrolls inside its box, so its right-hand columns can be read.
 - **Your own hook commands:** `cheaper install` and `cheaper uninstall` now keep a command you added to one of Cheaper's
   hook entries in Claude Code's settings. Before, the whole entry was removed.
 - **Script runs on the cheapest model** (plugin 0.5.34), from the review of what was built: a session that you resume
