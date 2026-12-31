@@ -208,7 +208,7 @@ engine. It takes features in turn within a CPU allowance. For a given call, a fe
 off, so the verdict policy never mistakes it for silent.
 
 **Limits, recorder, back-off** ([contracts/machine.md](contracts/machine.md)). `limits.json` holds every figure with its source and status. The
-recorder samples once a minute and keeps two days raw and 400 days by the hour. The controller turns samples into a level from 0 to 3. Each limit has
+recorder samples once a minute and keeps two days raw and up to 400 days by the hour, as many as fit in 5 MB. The controller turns samples into a level from 0 to 3. Each limit has
 a highest level it can cause; waiting stops at 2, because level 3 breaks every edited conversation. Memory, CPU and disk act only once they are
 calibrated from a run with one chat and one at full load.
 
