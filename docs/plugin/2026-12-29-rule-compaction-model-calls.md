@@ -38,20 +38,28 @@ A build by hand inherits the user's environment as typed. An automatic run uses 
 
 ## Whose login a run by itself uses (2026-12-30, max review)
 
-- The call's environment holds no `ANTHROPIC_*`, `AWS_BEARER_TOKEN_*` or `CLAUDE_CODE_USE_*` variable
-  (`ownLoginEnv()` in `rule_writer.js`).
+- The call's environment holds only what finds the program and the stored login: `PATH`, `HOME`, `USER`, `LOGNAME`,
+  `SHELL`, the temporary folder, `TERM`, the locale, `CLAUDE_CONFIG_DIR` (the stored login is keyed to it), the proxy
+  variables and the certificate variables (`ownLoginEnv()` in `rule_writer.js`). Every other variable is left out, so a
+  token or provider variable of a name nobody listed cannot choose the account. Before the Fable review three name
+  families were left out, and a token variable of another family went with the call. A login that exists only as a
+  variable, as on a build server, is left out too: the run ends as `unavailable`, waits and pays nothing.
 - No call is made (`another_account`; `status` says why, naming the file and the key, never a value) when
   (`otherAccount()`): the shell names another address or switches the provider; the user's or the managed settings
-  file gives `claude` another address, key, token, key helper or provider in `env` or `apiKeyHelper`; or such a file
-  cannot be read.
+  file gives `claude` another address, key, token, key helper or provider in `env` or `apiKeyHelper` (this includes
+  `CLAUDE_CODE_OAUTH_*`, a named profile and the federation variables, which the program ranks above the stored
+  login); or such a file cannot be read.
 - Allowed as an address: none, the provider's, and `127.0.0.1` or `localhost` with a port that Cheaper recorded for
   its own gateway (`cheaper connect` writes that address into the settings file).
 - `cheaper rules compact build` is not held back: typing it is the choice of that setup.
-- `unverified`: a login held in the system's key store, an `apiKeyHelper` set anywhere else than the two files read,
-  and a Cheaper gateway that was itself configured to forward to another host.
+- Not closed: a federation profile made active in the user's own Anthropic configuration folder (`~/.config/anthropic`)
+  ranks above the stored login, per the program's page on authentication; that folder is not read.
+- `unverified`: a login held in the system's key store, a sign-in that exists in the desktop app only, an
+  `apiKeyHelper` set anywhere else than the two files read, and a Cheaper gateway that was itself configured to forward
+  to another host.
 - Seen with the real program (2.1.346 and 2.1.358, invented logins, throwaway homes, nothing left the machine): before
   the change a run started as the automatic one is made requests to the other host; after it, none.
-- Tests: `rule_watch.test.js`, "another address or key" and "Cheaper's own gateway"; "no API key or token".
+- Tests: `rule_watch.test.js`, "another address or key" and "Cheaper's own gateway"; "no API key or token" and "no variable it does not need".
 
 ## The look and the run (FR-026 to FR-028)
 

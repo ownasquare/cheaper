@@ -373,6 +373,25 @@ test('an automatic run gets no API key or token; a build by hand keeps them (FR-
   }
 });
 
+// F1: only what is needed to find the program and the stored login goes with an automatic call, so a variable nobody
+// has listed yet cannot bill another account.
+test('an automatic call gets no variable it does not need; a build by hand gets them all (FR-027)', async () => {
+  const other = ['CLAUDE_CODE_OAUTH_TOKEN', 'ANTHROPIC_PROFILE', 'INVENTED_PROVIDER_TOKEN'];
+  const needed = ['PATH', 'HOME', 'USER', 'CLAUDE_CONFIG_DIR', 'HTTPS_PROXY', 'NODE_EXTRA_CA_CERTS', 'LC_ALL'];
+  for (const hand of [false, true]) {
+    const w = world();
+    for (const name of [...other, ...needed.filter((n) => n !== 'PATH')]) w.env[name] = 'invented';
+    w.env.CLAUDE_CONFIG_DIR = w.claude;
+    const seen = path.join(w.home, 'seen.txt');
+    const claude = wrapped(w, `if (call) fs.appendFileSync(${JSON.stringify(seen)},
+  JSON.stringify(${JSON.stringify([...other, ...needed])}.filter((n) => process.env[n] !== undefined)) + '\\n');`);
+    if (hand) await WATCH.build([], { ...w.o, claude }); else await sync(w, { claude });
+    const rows = read(seen).trim().split('\n').map((l) => JSON.parse(l));
+    assert.ok(rows.length >= 2, 'the model was called');
+    for (const row of rows) assert.deepStrictEqual(row, hand ? [...other, ...needed] : needed, `by hand: ${hand}`);
+  }
+});
+
 test('another address or key for claude: an automatic run makes no call and says why (FR-027)', async () => {
   const cases = [
     ['the shell', (w) => { w.env.ANTHROPIC_BASE_URL = 'http://models.invented-host.test'; }, 'ANTHROPIC_BASE_URL'],
@@ -381,6 +400,9 @@ test('another address or key for claude: an automatic run makes no call and says
     ['the settings file, address', (w) => put(w.settings, '{"env":{"ANTHROPIC_BASE_URL":"http://models.invented-host.test"}}'), 'ANTHROPIC_BASE_URL'],
     ['the settings file, key', (w) => put(w.settings, '{"env":{"ANTHROPIC_API_KEY":"invented-not-a-key"}}'), 'ANTHROPIC_API_KEY'],
     ['the settings file, helper', (w) => put(w.settings, '{"apiKeyHelper":"/invented/helper"}'), 'apiKeyHelper'],
+    ...['CLAUDE_CODE_OAUTH_TOKEN', 'ANTHROPIC_PROFILE', 'ANTHROPIC_FEDERATION_RULE_ID', 'ANTHROPIC_ORGANIZATION_ID',
+      'ANTHROPIC_IDENTITY_TOKEN_FILE'].map((name) => [`the settings file, ${name}`,
+      (w) => put(w.settings, JSON.stringify({ env: { [name]: 'invented-not-a-value' } })), name]),
     ['managed settings', (w) => put(w.o.managedFile, '{"env":{"ANTHROPIC_AUTH_TOKEN":"invented-not-a-token"}}'), 'ANTHROPIC_AUTH_TOKEN'],
   ];
   for (const [label, arrange, name] of cases) {

@@ -63,9 +63,10 @@ function findClaude(env) {
 const PROVIDER_HOST = 'https://api.anthropic.com';
 // In the settings file's `env` any of these gives the program another key, address or provider, which no variable
 // of the caller can take back.
-const OTHER_IN_SETTINGS = /^(ANTHROPIC_(API_KEY|AUTH_TOKEN|BASE_URL|CUSTOM_HEADERS|UNIX_SOCKET|[A-Z_]+_(BASE_URL|API_KEY))|AWS_BEARER_TOKEN_BEDROCK|CLAUDE_CODE_USE_[A-Z_]+)$/;
+// A token, a named profile and the federation variables each rank above the stored login in the program.
+const OTHER_IN_SETTINGS = /^(ANTHROPIC_(API_KEY|AUTH_TOKEN|BASE_URL|CUSTOM_HEADERS|UNIX_SOCKET|PROFILE|CONFIG_DIR|ORGANIZATION_ID|SERVICE_ACCOUNT_ID|WORKSPACE_ID|FEDERATION_[A-Z_]+|IDENTITY_TOKEN[A-Z_]*|[A-Z_]+_(BASE_URL|API_KEY|AUTH_TOKEN))|AWS_BEARER_TOKEN_BEDROCK|CLAUDE_CODE_OAUTH_[A-Z_]+|CLAUDE_CODE_USE_[A-Z_]+)$/;
 // In the caller's shell an address or a provider switch says where its own sessions go. A key or token alone does not:
-// it is dropped and the login is used.
+// it is not passed on (PASSED) and the login is used.
 const OTHER_IN_SHELL = /^(ANTHROPIC_(UNIX_SOCKET|[A-Z_]*BASE_URL)|CLAUDE_CODE_USE_(BEDROCK|VERTEX|FOUNDRY))$/;
 const isSet = (v) => v !== undefined && v !== null && !/^(|0|false|no|off)$/i.test(String(v).trim());
 
@@ -86,7 +87,7 @@ function knownAddress(value, cheaperDir, env) {
 
 /** Why an automatic run may make no call here, or null. It names the file and the key, never a value. */
 function otherAccount({ env, configDir, cheaperDir, managedFile }) {
-  const elsewhere = (name, where) => `${where} gives claude another address, key or provider (${name}), and a run by `
+  const elsewhere = (name, where) => `${where} gives claude another address, key, token or provider (${name}), and a run by `
     + 'itself uses only your own claude login; `cheaper rules compact build` builds with your setup';
   for (const [name, value] of Object.entries(env)) {
     if (!OTHER_IN_SHELL.test(name) || !isSet(value)) continue;
@@ -111,9 +112,13 @@ function otherAccount({ env, configDir, cheaperDir, managedFile }) {
   return null;
 }
 
-/** The environment of an automatic call: no key, token, address or provider switch of the caller's. */
+// All that an automatic call gets of the caller's environment: what finds the program and the stored login, the locale,
+// and the way out through a proxy or a company's certificates. A list of what to leave out misses the next name.
+const PASSED = /^(PATH|HOME|USER|LOGNAME|SHELL|TMPDIR|TMP|TEMP|TERM|TZ|LANG|LANGUAGE|LC_[A-Z_]+|CLAUDE_CONFIG_DIR|(HTTPS?|NO|ALL)_PROXY|(https?|no|all)_proxy|NODE_EXTRA_CA_CERTS|SSL_CERT_(FILE|DIR)|CLAUDE_CODE_CERT_STORE|CLAUDE_CODE_CLIENT_(CERT|KEY|KEY_PASSPHRASE))$/;
+
+/** The environment of an automatic call. */
 function ownLoginEnv(env) {
-  return Object.fromEntries(Object.entries(env).filter(([name]) => !/^(ANTHROPIC_|AWS_BEARER_TOKEN_|CLAUDE_CODE_USE_)/.test(name)));
+  return Object.fromEntries(Object.entries(env).filter(([name]) => PASSED.test(name)));
 }
 
 const matches = (answered, asked) => (/^(opus|sonnet|haiku)$/.test(asked)
