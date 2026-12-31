@@ -37,3 +37,24 @@ def test_clearing_an_absent_override_is_silent(monkeypatch, tmp_path):
     seen = _listen(monkeypatch)
     assert features.clear_state(sorted(features.BY_ID)[0], env) == (True, None)
     assert seen == []
+
+
+def test_off_and_on_notify_only_the_features_that_move(monkeypatch, tmp_path):
+    env = {"CHEAPER_FEATURES_FILE": str(tmp_path / "features.json")}
+    seen = _listen(monkeypatch)
+    monkeypatch.setattr(features, "SCORECARD_DATA", str(tmp_path / "scorecard_data.json"))
+    monkeypatch.setattr(features, "_LOCKED", (None, 0.0, None, frozenset()))
+    monkeypatch.setattr(features, "_member_ok", lambda i, s: True)
+    ids = sorted(features.BY_ID)[:3]
+    fake = {p: {} for p in features.PROFILE_TABLE.members}
+    fake["balanced"] = {i: "on" for i in ids}
+    monkeypatch.setattr(features, "PROFILE_TABLE", type("T", (), {"members": fake, "capped": {}, "waiting": {}})())
+    monkeypatch.setattr(features, "describe", lambda environ=None: {"profile": {}, "kill_switch": False})
+    assert features.switch_profile({"enabled": True}, env)[:2] == (True, None)
+    assert sorted(seen) == [(i, "on", None, "profile") for i in ids]
+    seen.clear()
+    assert features.switch_profile({"enabled": False}, env)[:2] == (True, None)
+    assert sorted(seen) == [(i, None, "on", "profile") for i in ids]
+    seen.clear()
+    features.switch_profile({"enabled": False}, env)                  # already off
+    assert seen == []

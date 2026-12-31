@@ -1,0 +1,53 @@
+diff --git a/cli/assets/gateway/app/app.py b/cli/assets/gateway/app/app.py
+index d30c4042..00b32a9d 100644
+--- a/cli/assets/gateway/app/app.py
++++ b/cli/assets/gateway/app/app.py
+@@ -1118,7 +1118,7 @@ app.include_router(scorecard_api.router)
+ # (SameSite=Strict, no Allow-Credentials). Free-vs-paid gating is NOT decided here (billing contract is
+ # cheaper-web's, board rule 3). See features.py for what is live, what needs a restart and why.
+ _FEATURE_ERRORS = {"unknown_feature": 404, "bad_state": 400, "not_wired": 409,
+-                   "needs_restart": 409, "store_unwritable": 500, "bad_profile": 400}
++                   "needs_restart": 409, "store_unwritable": 500, "bad_profile": 400, "failed_safety": 409}
+ 
+ 
+ @app.get("/api/v1/features", dependencies=[Depends(require_token)])
+@@ -1137,17 +1137,19 @@ async def api_feature_set(feature_id: str, request: Request):
+     except Exception:
+         return JSONResponse({"error": "bad_json"}, status_code=400)
+     if feature_id == "profile":
+-        # The savings profile (features.apply_profile). `profile` can never be a feature id (a registry test pins
++        # The savings profile (features.switch_profile). `profile` can never be a feature id (a registry test pins
+         # it), so this branch shadows nothing. It sits BEFORE the `state` check on purpose: a body for a real
+         # feature that lacks `state` is still a 400 bad_json, and an older gateway without this branch answers a
+         # profile request with that same 400 and writes nothing.
+-        if not isinstance(payload, dict) or "profile" not in payload:
+-            return JSONResponse({"error": "bad_json", "message": 'send {"profile": "speed|balanced|quality"} '
+-                                 'or {"profile": null}'}, status_code=400)
+-        ok, err, info = await asyncio.to_thread(features.apply_profile, payload["profile"])
++        ok, err, info = await asyncio.to_thread(features.switch_profile, payload)
+         if not ok:
+-            return JSONResponse({"error": err, "feature": "profile"}, status_code=_FEATURE_ERRORS.get(err, 400))
+-        logging.getLogger("cheaper.features").info("profile set to %s", payload["profile"])
++            refusal = {"error": err, "feature": "profile"}
++            if err == "bad_json":
++                refusal["message"] = ('send {"profile": "speed|balanced|quality"}, {"profile": null} '
++                                      'or {"enabled": true|false}')
++            return JSONResponse(refusal, status_code=_FEATURE_ERRORS.get(err, 400))
++        logging.getLogger("cheaper.features").info("profile request %s", json.dumps(
++            {k: payload[k] for k in ("profile", "enabled") if k in payload}))
+         return JSONResponse(info)
+     if not isinstance(payload, dict) or "state" not in payload:
+         return JSONResponse({"error": "bad_json", "message": 'send {"state": "off|shadow|on"} '
+@@ -1160,8 +1162,10 @@ async def api_feature_set(feature_id: str, request: Request):
+     else:
+         ok, err = await asyncio.to_thread(features.set_state, feature_id, state)
+     if not ok:
+-        return JSONResponse({"error": err, "feature": feature_id},
+-                            status_code=_FEATURE_ERRORS.get(err, 400))
++        refusal = {"error": err, "feature": feature_id}
++        if err == "failed_safety":
++            refusal["message"] = features.lock_reason(feature_id)
++        return JSONResponse(refusal, status_code=_FEATURE_ERRORS.get(err, 400))
+     logging.getLogger("cheaper.features").info("feature %s set to %s", feature_id, state)
+     row = next(f for f in features.describe()["features"] if f["id"] == feature_id)
+     return JSONResponse(row)

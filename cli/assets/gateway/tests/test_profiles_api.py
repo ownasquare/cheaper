@@ -33,11 +33,16 @@ import profiles as P  # noqa: E402
 from test_profiles_store import table_with  # noqa: E402
 
 ADMIN = {"x-cheaper-admin": "1"}
+# Patch A7 (docs/routing/app-seams-a7.patch) is what lets the route take {"enabled": ...}. As in test_app_seams.py, a tree
+# without it skips these, and CHEAPER_REQUIRE_SEAMS=1 turns the skip off.
+_APP = (HERE.parent / "app" / "app.py").read_text(encoding="utf-8")
+a7 = pytest.mark.skipif(not ("features.switch_profile" in _APP or os.environ.get("CHEAPER_REQUIRE_SEAMS") == "1"),
+                        reason="patch A7 (docs/routing/app-seams-a7.patch) is not applied")
 FIXTURE = HERE / "fixtures" / "features_payload_profile.json"
 FORBIDDEN_KEYS = ("tier", "plan", "price", "entitlement", "renews", "billing", "subscription", "checkout", "upgrade")
 PROFILE_KEYS = {"version", "default", "selected", "status", "applied", "pending", "held", "held_total", "outside",
                 "outside_total", "skipped", "skipped_total", "options", "identical", "unclassified", "registry", "note",
-                "kill_switch", "error"}
+                "kill_switch", "error", "enabled", "last", "switched_on", "why_none", "not_fitting", "by_hand"}
 OPTION_KEYS = {"id", "label", "caption", "detail", "on", "on_total", "shadow", "shadow_total", "waiting", "waiting_total",
                "capped_total"}
 ROW_IDS = ("hoist", "delta", "budget", "prefetch")
@@ -81,6 +86,8 @@ def rig(monkeypatch, auth_headers, tmp_path):
     monkeypatch.setattr(app_module, "_client", httpx.AsyncClient(transport=httpx.MockTransport(handler)))
     store = tmp_path / "features.json"
     monkeypatch.setenv(F.STORE_ENV, str(store))
+    monkeypatch.setattr(F, "SCORECARD_DATA", str(tmp_path / "scorecard_data.json"))
+    monkeypatch.setattr(F, "_LOCKED", (None, 0.0, None, frozenset()))
     for k in list(os.environ):
         if k.startswith("CHEAPER_LAYER") or k == "CHEAPER_LAYERS_DISABLE":
             monkeypatch.delenv(k, raising=False)
@@ -248,6 +255,49 @@ def test_a3_a_listing_call_turns_no_layer_on(rig):
     assert [layer_kit.layer_mode(n) for n in layer_kit.LAYERS] == ["shadow" if n == "tool_diet" else "off" for n in layer_kit.LAYERS]
 
 
+# --- spec 002 T073: the profile is paused and brought back ------------------------------------------------------
+
+
+def test_t073_the_listing_says_off_the_last_choice_and_why_nothing_is_on(rig):
+    p = rig.get().json()["profile"]
+    assert (p["enabled"], p["last"], p["switched_on"]) == (False, None, 0)
+    assert p["why_none"] == F.WHY_NO_EVIDENCE and p["not_fitting"] == [] and p["by_hand"] == []
+
+
+@a7
+def test_t073_off_and_on_through_the_route(rig):
+    with pytest.MonkeyPatch.context() as mp:
+        with_members(mp)
+        rig.put({"profile": "speed"})
+        off = rig.put({"enabled": False})
+        assert off.status_code == 200 and off.json()["changed"]["released"] == 1
+        assert (off.json()["profile"]["enabled"], off.json()["profile"]["last"]) == (False, "speed")
+        assert off.json()["profile"] == rig.get().json()["profile"] and layer_kit.layer_mode("budget") == "off"
+        on = rig.put({"enabled": True})
+        assert on.status_code == 200 and on.json()["profile"]["selected"]["id"] == "speed"
+        assert set(on.json()) == {"profile", "changed", "previous", "kill_switch"}
+        assert layer_kit.layer_mode("budget") == "on" and rig.hits == []
+
+
+@a7
+@pytest.mark.parametrize("body", [{"profile": "speed", "enabled": True}, {"enabled": "true"}, {"enabled": 1},
+                                  {"enabled": None}])
+def test_t073_both_keys_or_another_type_is_a_400_and_writes_nothing(rig, body):
+    r = rig.put(body)
+    assert r.status_code == 400 and r.json()["error"] == "bad_json" and '"enabled"' in r.json()["message"]
+    assert not rig.store.exists()
+
+
+@a7
+def test_t073_a_locked_feature_is_refused_with_409_and_the_reason(rig):
+    Path(F.SCORECARD_DATA).write_text(json.dumps(
+        {"rows": [{"feature": "hoist", "dimensions": [{"id": 2, "state": "fail"}], "locked": True}]}))
+    r = rig.put({"state": "on"}, fid="hoist")
+    assert r.status_code == 409
+    assert r.json() == {"error": "failed_safety", "feature": "hoist", "message": F.lock_reason("hoist")}
+    assert not rig.store.exists()
+
+
 # --- the payload the clients print ---------------------------------------------------------------------------------
 
 def scenarios(mp, tmp_path, auth_headers):
@@ -259,6 +309,10 @@ def scenarios(mp, tmp_path, auth_headers):
     for k in list(os.environ):
         if k.startswith("CHEAPER_LAYER") or k == "CHEAPER_LAYERS_DISABLE":
             mp.delenv(k, raising=False)
+    for f in F.FEATURES:                       # `by_hand` reads every feature's variable
+        mp.delenv(f.env, raising=False)
+    mp.setattr(F, "SCORECARD_DATA", str(tmp_path / "no_scorecard.json"))
+    mp.setattr(F, "_LOCKED", (None, 0.0, None, frozenset()))
     mp.setattr(F, "CACHE_TTL_S", 0.0)
     # Only features.py's clock: the HTTP client and the token check keep the real one.
     mp.setattr(F, "time", types.SimpleNamespace(time=lambda: 1766400000.0, monotonic=time.monotonic))

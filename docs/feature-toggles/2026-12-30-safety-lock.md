@@ -46,7 +46,8 @@ again after one second and read again only when it changed.
 
 - **HTTP status and sentence.** The refusal answers 400 with the code only, because `app.py` maps unknown codes to
   400. For 409 and the sentence, the owner of `app.py` adds `"failed_safety": 409` to `_FEATURE_ERRORS` and
-  `"message": features.lock_reason(feature_id)` to the refusal body. Not done here.
+  `"message": features.lock_reason(feature_id)` to the refusal body. Handed over with T073 in
+  [app-seams-a7.patch](../routing/app-seams-a7.patch); not applied yet.
 - **The dashboard** has no words for `failed_safety` yet, so it says "The change was not saved." and still shows the
   `On` button. `dashboard.html` belongs to T058 and T074.
 - **Features read at gateway start** (`trim`, `terminate_shadow`, `grok_effort`, `meta_fallback`): the switch could

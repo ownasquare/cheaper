@@ -106,8 +106,8 @@ const HELP = `
                         feature did, this chooses a group of them.
                         speed | balanced | quality   apply that profile
                         clear               forget the choice (the default again)
-                        on | off            use a profile or stop using it (not yet
-                                            in this build: prints the usage)
+                        on | off            use the last choice (Balanced if none),
+                                            or stop using a profile and keep it
                         show --json         the gateway's profile object, as sent
                         Needs a running, current gateway.
     connect [claude]    Route Claude's calls through Cheaper, only when you ask. Not

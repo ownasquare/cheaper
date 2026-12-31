@@ -57,6 +57,10 @@ def store(tmp_path, monkeypatch):
     for k in list(os.environ):
         if k.startswith("CHEAPER_LAYER") or k in ("ROUTER_GROK_EFFORT_ROUTING", "ROUTER_META_FALLBACK", F.KILL_ENV):
             monkeypatch.delenv(k, raising=False)
+    for f in F.FEATURES:                                     # `by_hand` reads every feature's variable
+        monkeypatch.delenv(f.env, raising=False)
+    monkeypatch.setattr(F, "SCORECARD_DATA", str(tmp_path / "scorecard_data.json"))
+    monkeypatch.setattr(F, "_LOCKED", (None, 0.0, None, frozenset()))
     monkeypatch.setattr(F, "CACHE_TTL_S", 0.0)
     F._CACHE.update(path=None, at=0.0, overrides={}, error=None)       # the OLD four-key reset, on purpose (S12)
     return p
@@ -504,3 +508,221 @@ def test_t13_the_listing_shows_a_member_the_breaker_switched_off_as_skipped(memb
     finally:
         layer_timing.TIMING.reset()
     assert F.describe()["profile"]["skipped"] == []
+
+
+# --- spec 002 T073: the profile is paused and brought back (contracts/profile-and-build.md "Profile switch") --------
+
+
+def view():
+    return F.describe()["profile"]
+
+
+def reread():
+    """What a restarted gateway sees: nothing cached, only the file."""
+    F._CACHE.clear()
+    F._CACHE.update(path=None, at=0.0, overrides={}, error=None)
+
+
+def stored(path, **keys):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps({"version": 1, "overrides": {}, **keys}))
+
+
+OLD_PROFILE = {"id": "speed", "applied_at": 1, "table_rev": "x", "members": {"budget": "on"}}
+
+
+def test_t073_choosing_a_profile_remembers_it_and_is_not_off(store, members):
+    assert F.switch_profile({"profile": "speed"})[:2] == (True, None)
+    d = doc(store)
+    assert (d["profile"]["id"], d["last_profile"], d["profile_off"]) == ("speed", "speed", False)
+    assert (view()["enabled"], view()["last"]) == (True, "speed")
+
+
+def test_t073_off_stops_the_profile_keeps_the_choice_and_on_brings_it_back_after_a_restart(store, members):
+    F.switch_profile({"profile": "speed"})
+    ok, err, info = F.switch_profile({"enabled": False})
+    assert (ok, err) == (True, None) and info["changed"] == {"on": 0, "shadow": 0, "released": 1}
+    d = doc(store)
+    assert "profile" not in d and d["last_profile"] == "speed" and d["profile_off"] is True
+    assert layer_kit.layer_mode("budget") == "off" and F.effective_env(os.environ) is os.environ
+    reread()
+    p = view()
+    assert (p["enabled"], p["last"], p["switched_on"]) == (False, "speed", 0)
+    assert p["status"] == {"kind": "default", "text": F.OFF_STATUS, "action": None}
+    assert p["selected"]["source"] == "default"                                    # existing fields keep their meaning
+    ok, err, info = F.switch_profile({"enabled": True})
+    assert (ok, err) == (True, None) and info["changed"]["on"] == 1
+    assert info["previous"] == {"id": None, "source": "default"}
+    d = doc(store)
+    assert d["profile"]["id"] == "speed" and d["profile_off"] is False
+    assert layer_kit.layer_mode("budget") == "on" and (view()["enabled"], view()["switched_on"]) == (True, 1)
+
+
+def test_t073_on_with_no_earlier_choice_applies_balanced(store, members):
+    assert F.switch_profile({"enabled": True})[:2] == (True, None)
+    assert doc(store)["profile"]["id"] == "balanced" and doc(store)["last_profile"] == "balanced"
+    assert layer_kit.layer_mode("hoist") == "on" and view()["switched_on"] == 3
+
+
+def test_t073_off_before_any_choice_is_recorded_and_names_no_last_profile(store, members):
+    assert F.switch_profile({"enabled": False})[:2] == (True, None)
+    assert doc(store)["profile_off"] is True and "last_profile" not in doc(store)
+    assert (view()["enabled"], view()["last"]) == (False, None)
+
+
+@pytest.mark.parametrize("enabled", [True, False])
+def test_t073_asking_for_the_state_already_in_force_writes_nothing(store, members, enabled):
+    F.switch_profile({"profile": "quality"})
+    F.switch_profile({"enabled": enabled})
+    before = (store.stat().st_mtime_ns, store.read_bytes())
+    ok, err, info = F.switch_profile({"enabled": enabled})
+    assert (ok, err) == (True, None) and info["changed"] == {"on": 0, "shadow": 0, "released": 0}
+    assert (store.stat().st_mtime_ns, store.read_bytes()) == before
+
+
+def test_t073_null_forgets_the_choice_and_the_pause(store, members):
+    F.switch_profile({"profile": "speed"})
+    F.switch_profile({"enabled": False})
+    assert F.switch_profile({"profile": None})[:2] == (True, None)
+    assert sorted(doc(store)) == ["overrides", "updated_at", "version"]
+    assert (view()["enabled"], view()["last"]) == (False, None) and view()["status"]["text"] != F.OFF_STATUS
+
+
+@pytest.mark.parametrize("body", [
+    {"profile": "speed", "enabled": True}, {"profile": None, "enabled": False}, {}, {"state": "on"}, [], "speed", None,
+    {"enabled": "true"}, {"enabled": 1}, {"enabled": 0}, {"enabled": None},
+])
+def test_t073_both_keys_neither_or_another_type_is_refused_and_writes_nothing(store, members, body):
+    assert F.switch_profile(body) == (False, "bad_json", None)
+    assert not store.exists()
+
+
+def test_t073_an_unknown_profile_in_the_body_is_still_bad_profile(store):
+    assert F.switch_profile({"profile": "turbo"}) == (False, "bad_profile", None)
+    assert not store.exists()
+
+
+def test_t073_an_older_store_file_with_only_a_profile_is_on_and_comes_back_after_off(store, members):
+    stored(store, profile=OLD_PROFILE)
+    assert (view()["enabled"], view()["last"]) == (True, "speed")
+    F.switch_profile({"enabled": False})
+    assert doc(store)["last_profile"] == "speed"
+    F.switch_profile({"enabled": True})
+    assert doc(store)["profile"]["id"] == "speed"
+
+
+def test_t073_an_older_store_file_with_no_profile_is_off_with_no_last_choice(store, members):
+    stored(store)
+    assert (view()["enabled"], view()["last"]) == (False, None)
+
+
+def test_t073_a_profile_an_older_build_applied_after_the_pause_wins(store, members):
+    stored(store, profile=OLD_PROFILE, profile_off=True, last_profile="quality")
+    assert (view()["enabled"], view()["last"]) == (True, "speed") and layer_kit.layer_mode("budget") == "on"
+
+
+@pytest.mark.parametrize("keys", [{"last_profile": "turbo"}, {"last_profile": ["speed"]}, {"profile_off": "yes"}])
+def test_t073_garbage_in_the_new_keys_is_ignored_and_the_file_stays_usable(store, members, keys):
+    stored(store, **keys)
+    d = F.describe()
+    assert d["store"]["error"] is None and (d["profile"]["enabled"], d["profile"]["last"]) == (False, None)
+    F.switch_profile({"enabled": True})
+    assert doc(store)["profile"]["id"] == "balanced"
+
+
+def test_t073_a_single_toggle_keeps_the_pause_and_the_last_choice(store, members):
+    F.switch_profile({"profile": "quality"})
+    F.switch_profile({"enabled": False})
+    F.set_state("budget", "shadow")
+    F.clear_state("budget")
+    assert doc(store)["profile_off"] is True and doc(store)["last_profile"] == "quality"
+
+
+def test_t073_hand_set_switches_survive_off_and_on_and_are_named(store, members, monkeypatch):
+    F.switch_profile({"profile": "balanced"})
+    F.set_state("budget", "on")
+    F.set_state("delta", "off")
+    monkeypatch.setenv(F.BY_ID["prefetch"].env, "shadow")                      # watching is not "switched on"
+    named = [F.BY_ID["budget"].label]
+    assert view()["by_hand"] == named
+    for enabled in (False, True):
+        F.switch_profile({"enabled": enabled})
+        assert doc(store)["overrides"] == {"budget": "on", "delta": "off"}
+        assert layer_kit.layer_mode("budget") == "on" and layer_kit.layer_mode("delta") == "off"
+        assert view()["by_hand"] == named
+
+
+def test_t073_an_environment_on_is_named_and_the_profile_does_not_count_it(store, members, monkeypatch):
+    F.switch_profile({"profile": "balanced"})
+    monkeypatch.setenv("CHEAPER_LAYER_HOIST", "on")
+    p = view()
+    assert p["by_hand"] == [F.BY_ID["hoist"].label] and p["switched_on"] == 2 and p["why_none"] is None
+
+
+def thirteen():
+    flags = {f["id"]: f for f in F._profile_features()}
+    ids = [n for n in sorted(F.BY_ID) if F.BY_ID[n].live and F.BY_ID[n].wired and {"off", "on"} <= set(F.BY_ID[n].states)
+           and not flags[n]["seam"] and not flags[n]["observer"] and n not in P.RESTART_ONLY][:13]
+    assert len(ids) == 13
+    return ids
+
+
+def test_t073_thirteen_kept_features_give_twelve_on_and_one_name_that_did_not_fit(store, monkeypatch):
+    ids = thirteen()
+    table, classes = table_with(safe=ids)
+    monkeypatch.setattr(F, "PROFILE_TABLE", table)
+    monkeypatch.setattr(F, "_layer_class", type("LC", (), {"CLASS": classes}))
+    assert len(table.capped["balanced"]) == 1
+    name = [F.BY_ID[table.capped["balanced"][0]].label]
+    assert view()["not_fitting"] == name                                     # before any choice: what Balanced would hold
+    F.switch_profile({"enabled": True})
+    p = view()
+    assert p["switched_on"] == 12 and p["not_fitting"] == name and p["why_none"] is None
+    F.switch_profile({"enabled": False})
+    assert view()["not_fitting"] == name
+
+
+def test_t073_why_none_says_the_true_reason(store, members, monkeypatch):
+    assert view()["why_none"] == F.WHY_OFF
+    F.switch_profile({"enabled": True})
+    assert view()["why_none"] is None
+    for name in ("hoist", "delta", members["code"]):
+        F.set_state(name, "off")
+    assert (view()["switched_on"], view()["why_none"]) == (0, F.WHY_OWN_SETTINGS)
+    monkeypatch.setenv(F.KILL_ENV, "1")
+    assert view()["why_none"] == P.COPY["status_paused"]
+
+
+def test_t073_with_nothing_measured_it_says_so_on_and_off(store):
+    assert view()["why_none"] == F.WHY_NO_EVIDENCE
+    F.switch_profile({"enabled": True})
+    assert (view()["enabled"], view()["switched_on"], view()["why_none"]) == (True, 0, F.WHY_NO_EVIDENCE)
+
+
+def test_t073_a_table_that_grew_says_it_is_not_applied_yet(store, members, monkeypatch):
+    monkeypatch.setattr(F, "PROFILE_TABLE", table_with()[0])
+    F.switch_profile({"enabled": True})                                      # chosen while nothing qualified
+    monkeypatch.setattr(F, "PROFILE_TABLE", members["table"])
+    F.switch_profile({"enabled": True})                                      # already on: applies nothing by itself
+    assert layer_kit.layer_mode("hoist") == "off" and view()["why_none"] == F.WHY_NOT_APPLIED
+
+
+def test_t073_on_leaves_a_locked_feature_out_and_it_is_not_named_as_on(store, members):
+    Path(F.SCORECARD_DATA).write_text(json.dumps(
+        {"rows": [{"feature": "hoist", "dimensions": [{"id": 2, "state": "fail"}], "locked": True}]}))
+    F.set_state("delta", "shadow")
+    stored_doc = doc(store)
+    stored_doc["overrides"]["hoist"] = "on"                                  # chosen before the lock
+    store.write_text(json.dumps(stored_doc))
+    F.switch_profile({"enabled": True})
+    assert "hoist" not in doc(store)["profile"]["members"]
+    assert F.BY_ID["hoist"].label not in view()["by_hand"]
+
+
+def test_t073_with_auto_apply_on_a_pause_still_switches_nothing(store, members, monkeypatch):
+    monkeypatch.setattr(P, "AUTO_APPLY_DEFAULT_BALANCED", True)
+    assert (view()["enabled"], view()["switched_on"]) == (True, 3)
+    F.switch_profile({"enabled": False})
+    assert layer_kit.layer_mode("hoist") == "off" and (view()["enabled"], view()["switched_on"]) == (False, 0)
+    F.switch_profile({"profile": None})
+    assert layer_kit.layer_mode("hoist") == "on"

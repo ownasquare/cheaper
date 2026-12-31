@@ -106,7 +106,7 @@ for (const name of STATE_NAMES) {
     // the apply line only when the server offered an action, and with the command from the action itself
     const act = profile.status.action;
     if (act) assert.ok(lines.includes('  ' + act.label + ': cheaper profile ' + act.profile), r.stdout);
-    else assert.ok(!/cheaper profile /.test(r.stdout), 'no action from the server, no apply line\n' + r.stdout);
+    else assert.ok(!/cheaper profile (speed|balanced|quality)/.test(r.stdout), 'no action from the server, no apply line\n' + r.stdout);
     // the differ line: N is held + outside, and the server's own status text carries the same N
     const n = profile.held_total + profile.outside_total;
     if (n > 0) {
@@ -208,6 +208,86 @@ test('clear sends {"profile": null} and prints the new status text', async () =>
   assert.deepStrictEqual(r.stdout.split('\n').filter(Boolean), ['  ' + STATES.shipped_default.profile.status.text, '  switched on 0, shadow 0, released 2']);
 });
 
+// ---------------------------------------------------------------------------------------------- on, off (T073)
+
+// A profile object as a gateway with the pause switch answers it: the fixture's, with the fields a test names.
+function switched(fields) {
+  return Object.assign(clone(STATES.applied_exact.profile),
+    { enabled: true, last: 'quality', switched_on: 2, why_none: null, not_fitting: [], by_hand: [] }, fields);
+}
+
+test('on and off: ONE PUT of {"enabled": ...}, both headers, exit 0, the server\'s status text and counts', async () => {
+  for (const [word, enabled] of [['on', true], ['off', false]]) {
+    const answer = { profile: switched({ enabled }), changed: { on: 0, shadow: 0, released: 0 } };
+    answer.profile.status.text = 'SENTINEL switched ' + word;
+    const r = await viaStub(['profile', word], { put: (send) => send(200, answer) });
+    assert.strictEqual(r.code, 0, r.out);
+    assert.strictEqual(r.stderr, '');
+    assert.strictEqual(r.seen.length, 1, 'one request, no GET first');
+    assert.strictEqual(r.seen[0].method + ' ' + r.seen[0].url, 'PUT /api/v1/features/profile');
+    assert.strictEqual(r.seen[0].headers['x-cheaper-admin'], '1');
+    assert.strictEqual(r.seen[0].headers['x-cheaper-token'], G.TOKEN);
+    assert.deepStrictEqual(JSON.parse(r.seen[0].body), { enabled });
+    assert.ok(r.stdout.split('\n').includes('  SENTINEL switched ' + word), r.stdout);
+    assert.ok(!r.out.includes(G.TOKEN));
+  }
+});
+
+test('off says the choice is kept and names what stays on by hand, with the one action that stops everything', async () => {
+  const p = switched({ enabled: false, last: 'speed', switched_on: 0, why_none: 'SENTINEL why.', by_hand: ['Alpha cache', 'Beta trim'] });
+  const r = await viaStub(['profile', 'off'], { put: (send) => send(200, { profile: p, changed: { released: 1 } }) });
+  const speed = p.options.find((o) => o.id === 'speed').label;
+  assert.ok(r.stdout.includes('Off (your last choice: ' + speed + '). Turn it on: cheaper profile on'), r.stdout);
+  assert.ok(flat(r.stdout).includes('SENTINEL why. Changes apply to new conversations.'), r.stdout);
+  assert.ok(flat(r.stdout).includes('Still on, because you switched them on yourself: Alpha cache, Beta trim.'), r.stdout);
+  assert.ok(flat(r.stdout).includes('cheaper resources --level 3'), r.stdout);
+  assert.ok(flat(r.stdout).includes('one request refused and repeated'), 'what stopping everything costs\n' + r.stdout);
+});
+
+test('show: how many are on, what did not fit, and while off the last choice is the one marked', async () => {
+  const on = clone(STATES.applied_exact);
+  on.profile = switched({ switched_on: 12, not_fitting: ['Thirteenth feature'] });
+  const a = await viaStub(['profile'], { payload: on });
+  assert.ok(flat(a.stdout).includes('Switches on 12 features. Changes apply to new conversations.'), a.stdout);
+  assert.ok(flat(a.stdout).includes('Kept, but over the limit of 12: Thirteenth feature.'), a.stdout);
+  assert.ok(!a.stdout.includes('Turn it on') && !a.stdout.includes('switched them on yourself'), a.stdout);
+  const one = clone(on); one.profile.switched_on = 1;
+  assert.ok((await viaStub(['profile'], { payload: one })).stdout.includes('Switches on 1 feature. '));
+
+  const off = clone(STATES.default);
+  off.profile = switched({ enabled: false, last: 'speed', switched_on: 0, why_none: 'SENTINEL why.' });
+  off.profile.selected = { id: 'balanced', source: 'default', applied_at: null };
+  const b = await viaStub(['profile'], { payload: off });
+  const speed = off.profile.options.find((o) => o.id === 'speed');
+  assert.ok(b.stdout.split('\n').includes('  Savings profile: ' + speed.label), b.stdout);
+  const starred = b.stdout.split('\n').filter((l) => l.startsWith('  * '));
+  assert.strictEqual(starred.length, 1);
+  assert.ok(starred[0].includes(speed.caption), starred[0]);
+});
+
+test('show does not say the pause sentence twice, and a gateway without the new keys gets no switch lines', async () => {
+  const paused = clone(STATES.paused);
+  paused.profile = switched({ switched_on: 0, why_none: 'SENTINEL paused.' });
+  paused.profile.status.text = 'SENTINEL paused.';
+  const a = await viaStub(['profile'], { payload: paused });
+  assert.strictEqual(flat(a.stdout).split('SENTINEL paused.').length - 1, 1, a.stdout);
+  const old = clone(STATES.applied_exact);
+  for (const k of ['enabled', 'last', 'switched_on', 'why_none', 'not_fitting', 'by_hand']) delete old.profile[k];
+  const b = await viaStub(['profile'], { payload: old });
+  assert.strictEqual(b.code, 0, b.out);
+  assert.ok(!/Switches on|Still on|over the limit|Turn it on/.test(b.stdout), b.stdout);
+});
+
+test('a gateway that cannot pause yet (400 bad_json on {"enabled"}) says so and exits 1', async () => {
+  for (const word of ['on', 'off']) {
+    const r = await viaStub(['profile', word], { put: (send) => send(400, { error: 'bad_json' }) });
+    assert.strictEqual(r.code, 1, r.out);
+    assert.strictEqual(r.stdout, '');
+    assert.ok(r.stderr.includes('cannot turn the savings profile on or off') && r.stderr.includes('update Cheaper'), r.stderr);
+    assert.strictEqual(r.seen.length, 1);
+  }
+});
+
 // ---------------------------------------------------------------------------------------------- arguments
 
 test('a bad name, an unknown option or a stray argument is refused with usage, exit 2, and NO request', async () => {
@@ -231,7 +311,9 @@ test('parseArgs: the whole argument table', () => {
   assert.deepStrictEqual(P.parseArgs(['show', '--json']), { cmd: 'show', json: true });
   assert.deepStrictEqual(P.parseArgs(['clear']), { cmd: 'clear' });
   for (const id of ['speed', 'balanced', 'quality']) assert.deepStrictEqual(P.parseArgs([id]), { cmd: 'apply', id });
-  for (const bad of [['fast'], ['speed', 'balanced'], ['--x'], ['clear', '--json']]) assert.ok(P.parseArgs(bad).error, JSON.stringify(bad));
+  for (const bad of [['fast'], ['speed', 'balanced'], ['--x'], ['clear', '--json'], ['on', '--json'], ['off', 'now']]) assert.ok(P.parseArgs(bad).error, JSON.stringify(bad));
+  assert.deepStrictEqual(P.parseArgs(['on']), { cmd: 'switch', enabled: true });
+  assert.deepStrictEqual(P.parseArgs(['OFF']), { cmd: 'switch', enabled: false });
 });
 
 // ---------------------------------------------------------------------------------------------- failures
@@ -301,6 +383,7 @@ test('`cheaper profile --help` prints its own entry, touches no gateway, and is 
   const h = await viaStub(['profile', '--help']);
   assert.strictEqual(h.code, 0, h.out);
   assert.ok(h.out.includes('profile [command]') && h.out.includes('speed | balanced | quality') && h.out.includes('clear'), h.out);
+  assert.ok(h.out.includes('on | off') && !h.out.includes('not yet'), h.out);
   assert.ok(!h.out.includes('Chat start, end, duration') && !h.out.includes('Realized savings by period'), 'no neighbouring entry leaks in\n' + h.out);
   assert.deepStrictEqual(h.seen, []);
   const all = await viaStub(['--help']);

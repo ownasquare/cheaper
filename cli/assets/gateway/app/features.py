@@ -688,6 +688,14 @@ PROFILE_TABLE, _TABLE_ERROR = _build_table()
 if PROFILE_ERROR is None:
     PROFILE_ERROR = _TABLE_ERROR
 
+# The pause switch (spec 002 T073): the status while it is off, and why a profile switches nothing on.
+OFF_STATUS = "The savings profile is off."
+WHY_NO_EVIDENCE = "No feature has enough evidence yet, so nothing is switched on."
+WHY_SAFETY = "Every feature this profile would switch on failed the safety check, so nothing is switched on."
+WHY_OFF = "Nothing is switched on while the profile is off."
+WHY_NOT_APPLIED = "Nothing is applied yet: apply the profile to switch on what now qualifies."
+WHY_OWN_SETTINGS = "Your own settings decide every feature this profile would switch on."
+
 
 # ----------------------------------------------------------------------------------------
 # The safety lock (spec 002, T056)
@@ -895,6 +903,24 @@ def _effective_members(stored: Optional[dict]) -> dict:
     return {i: s for i, s in stored["members"].items() if now.get(i) == s and _member_ok(i, s)}
 
 
+def _last_choice(doc: dict) -> Optional[str]:
+    """What "on" brings back: the stored profile's id, else the remembered one, else None."""
+    if doc["profile"]:
+        return doc["profile"]["id"]
+    last = doc["extras"].get("last_profile")
+    return last if isinstance(last, str) and last in _profiles.PROFILE_IDS else None
+
+
+def _is_off(doc: dict) -> bool:
+    """Paused by `{"enabled": false}`. A pause removes the stored profile, so that an older build applies none; a
+    profile found beside the mark was therefore chosen afterwards by such a build, and it wins."""
+    return doc["profile"] is None and doc["extras"].get("profile_off") is True
+
+
+def _members_of(doc: dict) -> dict:
+    return {} if _is_off(doc) else _effective_members(doc["profile"])
+
+
 def _held(doc: dict) -> tuple:
     """On-by-default features to treat as off unless the environment or an override says otherwise: the ones whose
     stored choice cannot be read, and, under a chosen Quality profile (which promises not to change what the model
@@ -914,14 +940,15 @@ def _snapshot(environ: Optional[Mapping[str, str]] = None, *, fresh: bool = Fals
         c = _CACHE
         if fresh or c["path"] != path or now - c["at"] >= CACHE_TTL_S or "overlay" not in c:
             doc = _read_doc(path)
-            members = _effective_members(doc["profile"])
+            members = _members_of(doc)
+            c.update(off=_is_off(doc), last=_last_choice(doc))
             c.update(path=path, at=now, overrides=doc["overrides"], error=doc["error"], profile=doc["profile"],
                      members=members, overlay={BY_ID[i].env: s for i, s in members.items()},
                      hold={BY_ID[i].env: "off" for i in _held(doc)},
                      veto={BY_ID[i].env: "off" for i in _OFF_WHEN_BROKEN if doc["broken"]})
         return {"overrides": dict(c["overrides"]), "error": c["error"], "profile": c.get("profile"),
                 "members": c.get("members") or {}, "overlay": c.get("overlay") or {}, "hold": c.get("hold") or {},
-                "veto": c.get("veto") or {}}
+                "veto": c.get("veto") or {}, "off": bool(c.get("off")), "last": c.get("last")}
 
 
 def load_overrides(environ: Optional[Mapping[str, str]] = None, *, fresh: bool = False) -> tuple:
@@ -1076,7 +1103,7 @@ def _changed(before: Mapping[str, str], after: Mapping[str, str]) -> dict:
 
 
 def apply_profile(profile_id: Any, environ: Optional[Mapping[str, str]] = None) -> tuple:
-    """Apply a profile (or clear the stored choice with None). Returns (ok, error_code, info).
+    """Apply a profile (or forget the choice with None). Returns (ok, error_code, info).
 
     One apply is one read-modify-write and one atomic write. It stores the member list of that profile, never
     touches `overrides`, and replaces the previous profile's members (they fall back to the environment or the
@@ -1085,23 +1112,68 @@ def apply_profile(profile_id: Any, environ: Optional[Mapping[str, str]] = None) 
            "previous": {id, source}, "kill_switch": bool}."""
     if profile_id is not None and (not isinstance(profile_id, str) or profile_id not in _profiles.PROFILE_IDS):
         return False, "bad_profile", None
+    return _change_profile(environ, lambda doc: _choose(doc, profile_id))
+
+
+def switch_profile(body: Any, environ: Optional[Mapping[str, str]] = None) -> tuple:
+    """One body of PUT /api/v1/features/profile (contracts/profile-and-build.md "Profile switch"), returning what
+    `apply_profile` returns. `{"profile": id | null}` chooses or forgets; `{"enabled": bool}` pauses the profile or
+    brings the last choice back. Both keys, neither, or another type: bad_json, nothing written."""
+    if not isinstance(body, dict) or ("profile" in body) == ("enabled" in body):
+        return False, "bad_json", None
+    if "profile" in body:
+        return apply_profile(body["profile"], environ)
+    if not isinstance(body["enabled"], bool):
+        return False, "bad_json", None
+    return _change_profile(environ, _resume if body["enabled"] else _pause)
+
+
+def _choose(doc: dict, profile_id: Optional[str]) -> Any:
+    extras = doc["extras"]                  # `last_profile` and `profile_off` live here: older builds carry them
+    if profile_id is None:
+        if doc["profile"] is None and "last_profile" not in extras and "profile_off" not in extras:
+            return _SKIP
+        doc["profile"] = None
+        extras.pop("last_profile", None)
+        extras.pop("profile_off", None)
+    else:
+        table = _profile_table(locked_features()).members
+        members = {i: s for i, s in table[profile_id].items() if _member_ok(i, s)}
+        doc["profile"] = {"id": profile_id, "applied_at": int(time.time()),
+                          "table_rev": _profiles.table_rev(members), "members": members}
+        extras.update(last_profile=profile_id, profile_off=False)
+    return None
+
+
+def _pause(doc: dict) -> Any:
+    if _is_off(doc):
+        return _SKIP
+    last = _last_choice(doc)
+    if last:
+        doc["extras"]["last_profile"] = last
+    doc["extras"]["profile_off"] = True
+    doc["profile"] = None
+    return None
+
+
+def _resume(doc: dict) -> Any:
+    if doc["profile"] is not None:          # on already: what newly qualifies waits to be applied, as ever
+        return _SKIP
+    return _choose(doc, _last_choice(doc) or _profiles.DEFAULT_PROFILE)
+
+
+def _change_profile(environ: Optional[Mapping[str, str]], change) -> tuple:
+    """Run `change(doc)` as one write, then tell the listeners about every feature it moved."""
     seen: dict = {}
 
     def apply(doc: dict) -> Any:
         stored = doc["profile"]
-        before = _effective_members(stored)
+        before = _members_of(doc)
         seen["previous"] = {"id": stored["id"] if stored else None, "source": "chosen" if stored else "default"}
-        if profile_id is None:
-            if stored is None:
-                seen["changed"] = _changed(before, before)
-                return _SKIP
-            doc["profile"] = None
-        else:
-            table = _profile_table(locked_features()).members
-            members = {i: s for i, s in table[profile_id].items() if _member_ok(i, s)}
-            doc["profile"] = {"id": profile_id, "applied_at": int(time.time()),
-                              "table_rev": _profiles.table_rev(members), "members": members}
-        after = _effective_members(doc["profile"])
+        if change(doc) is _SKIP:
+            seen["changed"] = _changed(before, before)
+            return _SKIP
+        after = _members_of(doc)
         seen["changed"] = _changed(before, after)
         # A feature with its own override does not move when the profile does, so it is not a transition.
         seen["moved"] = [(i, after.get(i), before.get(i)) for i in sorted(set(before) | set(after))
@@ -1188,10 +1260,39 @@ def describe(environ: Optional[Mapping[str, str]] = None) -> dict:
         profile = _profiles.build_view(_profile_table(locked_ids), getattr(_layer_class, "CLASS", None) or {},
                                        stored=stored, effective=members, rows=decided, kill=killed,
                                        error=problem or PROFILE_ERROR, breaker_off=_breaker_off(members))
+        profile.update(_switch_view(snap, decided, killed, locked_ids))
+        if snap["off"] and not killed:      # "ready to apply" would offer Balanced, not the last choice
+            profile["status"] = {"kind": "default", "text": OFF_STATUS, "action": None}
     except Exception as e:      # the listing must never fail because of the profile: clients hide an incomplete object
         profile = {"version": 1, "error": "profile view unavailable: " + e.__class__.__name__}
     return {"features": out, "store": {"path": store_path(base), "error": err},
             "kill_switch": killed, "profile": profile}
+
+
+def _switch_view(snap: dict, decided: Mapping[str, dict], killed: bool, locked: frozenset) -> dict:
+    """What the pause switch adds to the `profile` object. `switched_on` and `by_hand` count what is on NOW, after
+    your settings, the environment, the kill switch and the safety lock. The free plan's rule that `by_hand` is empty
+    (008 FR-098) is not applied here: the gateway does not know a plan."""
+    stored, members = snap["profile"], snap["members"]
+    enabled = stored is not None or (_profiles.AUTO_APPLY_DEFAULT_BALANCED and not snap["off"])
+    target = stored["id"] if stored else snap["last"] or _profiles.DEFAULT_PROFILE
+    table = _profile_table(locked)
+    switched_on = sum(1 for i in members if decided[i]["state"] == "on" and decided[i]["by"] is None)
+    why = None
+    if not switched_on:
+        if killed:
+            why = _profiles.COPY["status_paused"]
+        elif not table.members.get(target):
+            why = WHY_SAFETY if PROFILE_TABLE.members.get(target) else WHY_NO_EVIDENCE
+        elif not enabled:
+            why = WHY_OFF
+        elif not members:
+            why = WHY_NOT_APPLIED
+        else:
+            why = WHY_OWN_SETTINGS
+    return {"enabled": enabled, "last": snap["last"], "switched_on": switched_on, "why_none": why,
+            "not_fitting": [BY_ID[i].label for i in table.capped.get(target, ()) if i in BY_ID],
+            "by_hand": [r["label"] for r in decided.values() if r["by"] and r["state"] == "on"]}
 
 
 def _breaker_off(members: Mapping[str, str]) -> dict:
