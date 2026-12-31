@@ -186,16 +186,14 @@ function exec(program, args, { input, env, cwd, timeoutMs, pollMs, lingerMs, sto
   });
 }
 
-// One call. {ok, data, id, model, tokens} or {ok: false, kind, tokens}; kind is stopped, unavailable or void.
+// One call. {ok, data, id, model, tokens} or {ok: false, kind, tokens}; kind is stopped, too_slow, unavailable or void.
 async function call(o, { system, schema, model, input }) {
   const id = crypto.randomUUID();
   const args = ['-p', '--safe-mode', '--tools', '', '--no-session-persistence', '--system-prompt', system,
     '--model', model, '--session-id', id, '--output-format', 'stream-json', '--verbose', '--json-schema', JSON.stringify(schema)];
-  const full = o.callMs || CALL_MS;
-  const timeoutMs = Math.max(1, Math.min(full, o.left ? o.left() : full));
   const got = await exec(o.program, args, {
     input, env: { ...o.env, [CHILD]: '1' }, cwd: o.cwd || os.tmpdir(), pollMs: o.pollMs || POLL_MS, lingerMs: o.lingerMs || LINGER_MS,
-    timeoutMs, stopped: o.stopped || (() => false),
+    timeoutMs: o.callMs || CALL_MS, stopped: o.stopped || (() => false),
   });
   const { reply, models } = parseStream(got.stdout);
   const tokens = tokensOf(reply && reply.usage);
@@ -204,8 +202,8 @@ async function call(o, { system, schema, model, input }) {
   const paid = tokens || 2 * Math.ceil((system.length + input.length) / 3.5);
   const no = (kind, why) => ({ ok: false, kind, why, tokens: kind === 'unavailable' ? tokens : paid });
   if (got.ended === 'stopped') return no('stopped', 'the switch was turned off');
-  // The whole time of a call is the file's own matter; a call cut short by the end of the run is not.
-  if (got.ended === 'timeout') return no(timeoutMs < full ? 'stopped' : 'too_slow', timeoutMs < full ? "the run's time was over" : 'the call took too long');
+  // A call that used its whole time is that file's own matter, not the service's.
+  if (got.ended === 'timeout') return no('too_slow', 'the call took too long');
   // A usage limit, no login and no network all end here; which one is not read from the text.
   if (got.ended !== 'ok' || (reply && reply.is_error)) return no('unavailable', 'the claude program could not answer (limit, login or network)');
   if (!reply) return no('void', 'the reply was not valid JSON');
@@ -220,7 +218,8 @@ const put = (dir, name, text) => fs.writeFileSync(path.join(dir, name), text, { 
 const read = (dir, name) => fs.readFileSync(path.join(dir, name), 'utf8');
 
 // A prepared work folder through writer, program check, reviewer and put-back (plan step 9).
-// Resolves {result, why, tokens, putBack}; result is passed, rejected, dropped, not_built, too_slow, unavailable or stopped.
+// Resolves {result, why, tokens, putBack}; result is passed, rejected, dropped, not_built, too_slow, unavailable,
+// stopped or unfinished. An unfinished folder has its copy, and `o.resume` goes on there with no second writer call.
 async function build(dir, o) {
   const check = require('./rule_work').check;
   let tokens = 0;
@@ -229,7 +228,9 @@ async function build(dir, o) {
   const failed = (r) => end(r.kind === 'void' ? 'not_built' : r.kind, r.why);
   const ask = async (role) => {
     if (o.stopped && o.stopped()) return { ok: false, kind: 'stopped', why: 'the switch was turned off', tokens: 0 };
-    if (o.over && o.over(tokens)) return { ok: false, kind: 'stopped', why: 'the day\'s token limit was reached', tokens: 0 };
+    if (o.over && o.over(tokens)) return { ok: false, kind: 'unfinished', why: 'the day\'s token limit was reached', tokens: 0 };
+    // A call is not started to be cut off: what it cost would be lost and paid again (FR-027).
+    if (o.left && o.left() < (o.callMs || CALL_MS)) return { ok: false, kind: 'unfinished', why: 'the run\'s time was over', tokens: 0 };
     const r = await call(o, role);
     tokens += r.tokens;
     return r;
@@ -240,17 +241,19 @@ async function build(dir, o) {
     return r;
   };
 
-  const written = await ask({
-    system: WRITER_SYSTEM, schema: WRITER_SCHEMA, model: o.writerModel || MODEL,
-    input: `${read(dir, 'writer.md')}\n## numbered.txt\n\n${read(dir, 'numbered.txt')}\n## word-for-word.json\n\n${read(dir, 'word-for-word.json')}`,
-  });
-  if (!written.ok) return failed(written);
-  const { copy, entries, remarks } = written.data;
-  if (typeof copy !== 'string' || !copy.trim() || !Array.isArray(entries)) return end('not_built', 'the writer gave no copy and ledger');
-  put(dir, 'copy.md', copy.endsWith('\n') ? copy : `${copy}\n`);
-  put(dir, 'ledger.json', JSON.stringify({ entries }));
-  put(dir, 'writer.json', JSON.stringify({ id: written.id, model: written.model }));
-  if (typeof remarks === 'string' && remarks.trim()) put(dir, 'remarks.md', remarks);
+  if (!o.resume) {
+    const written = await ask({
+      system: WRITER_SYSTEM, schema: WRITER_SCHEMA, model: o.writerModel || MODEL,
+      input: `${read(dir, 'writer.md')}\n## numbered.txt\n\n${read(dir, 'numbered.txt')}\n## word-for-word.json\n\n${read(dir, 'word-for-word.json')}`,
+    });
+    if (!written.ok) return failed(written);
+    const { copy, entries, remarks } = written.data;
+    if (typeof copy !== 'string' || !copy.trim() || !Array.isArray(entries)) return end('not_built', 'the writer gave no copy and ledger');
+    put(dir, 'copy.md', copy.endsWith('\n') ? copy : `${copy}\n`);
+    put(dir, 'ledger.json', JSON.stringify({ entries }));
+    put(dir, 'writer.json', JSON.stringify({ id: written.id, model: written.model }));
+    if (typeof remarks === 'string' && remarks.trim()) put(dir, 'remarks.md', remarks);
+  }
 
   let state = verify();
   while (state.state === 'needs_judgement') {

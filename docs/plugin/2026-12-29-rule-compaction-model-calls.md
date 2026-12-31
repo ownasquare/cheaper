@@ -71,6 +71,11 @@ A build by hand inherits the user's environment as typed. An automatic run uses 
   minutes, was not rejected or dropped at that digest, was not built in 24 hours and is not skipped.
 - Automatic limits: 10,000 estimated tokens of swappable text, 300,000 tokens in 24 hours, one run at a
   time, 20 minutes; no further call once the day's total is reached (one call can end past it). Unavailable: wait 1, 4, then 24 hours, then pause 7 days.
+- A call is started only while a whole call's time (10 minutes) is left of the run. A build that stops between two
+  calls, for the run's time or the day's tokens, is `unfinished`: its work folder keeps the written copy and a mark, the
+  run ends, and a later look goes on at the call that was not made. It does not count as the file's build of the day.
+  Before the Fable review such a call was started and cut, and the writer was paid again at every look. Test:
+  `rule_watch.test.js`, "pays the writer once".
 - Before the first notice nothing is built (`noteNotice()` is T007's to call). The run comes a day
   after it, or at once if the user chose `on` (store or variable). A build or install by hand covers its own files
   and stores no `on`.
@@ -80,8 +85,7 @@ A build by hand inherits the user's environment as typed. An automatic run uses 
   while it is off by choice), with how to switch it on. `install` removes a stored `off`, and is refused, keeping it, if
   the feature would still be off. Their last line says what happens to the other files (`byItself()`). Before the Fable
   review a command for one file stored `on` there, and every other file followed with no notice.
-- After an automatic install the stored `on` that `install` writes is removed again, so that the
-  variable and the default keep deciding (FR-001).
+- An automatic install stores no choice, so the variable and the default keep deciding (FR-001).
 
 State in `~/.cheaper/rule-compact/`: `watch.json` (stamps, digests, waits, skipped files), `runs.json`
 (200 rows: path, digest, result, tokens, put-backs, sizes; no rule text), `watch.lock`.

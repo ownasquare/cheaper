@@ -590,6 +590,29 @@ test('a slow call counts an estimate against that file and the next file is buil
   assert.ok(r.built.find((b) => b.result === 'too_slow').tokens > 0);
 });
 
+// F3: a call that the end of the run would cut is not started. The next look makes it, and only it.
+test('a run whose time or day is over between two calls pays the writer once (FR-027)', async () => {
+  const MINUTE = 60 * 1000;
+  const cases = [
+    // Each call takes 11 of the run's 20 minutes, so the reviewer no longer fits.
+    ['the run time', (w) => ({ clock: () => w.t.now + w.calls().length * 11 * MINUTE }), 2 * HOUR],
+    // The writer's reply takes the day past its limit.
+    ['the day limit', (w) => { w.control({ usage: 300000 }); return {}; }, DAY + HOUR],
+  ];
+  for (const [label, arrange, wait] of cases) {
+    const w = world(['billing-steps']);
+    w.rule('billing-steps', ruleText('billing-steps', 500));
+    const extra = arrange(w);
+    const roles = () => w.calls().map((c) => c.role);
+    assert.deepStrictEqual(results(await sync(w, extra)), ['billing-steps:unfinished'], label);
+    assert.deepStrictEqual(roles(), ['writer'], label);
+    w.control({});
+    later(w, wait);
+    assert.deepStrictEqual(results(await sync(w, extra)), ['billing-steps:installed'], label);
+    assert.deepStrictEqual(roles(), ['writer', 'reviewer'], label);
+  }
+});
+
 test('a profile switched on during a later build leaves the installed set (FR-002)', async () => {
   const w = world();
   await sync(w);

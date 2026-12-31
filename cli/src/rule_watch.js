@@ -265,19 +265,28 @@ const otherAccount = (x) => writer.otherAccount({
   managedFile: require('./rule_compact').managedFileOf(x.p, x.o),
 });
 
+// The work folders made for this file, newest first.
+function workFolders(x, file) {
+  let names = [];
+  try { names = fs.readdirSync(x.dir).sort().reverse(); } catch { return []; }
+  return names.map((n) => ({ dir: path.join(x.dir, n), meta: readJson(path.join(x.dir, n, 'meta.json'), null) }))
+    .filter((w) => w.meta && w.meta.sourcePath === file);
+}
+
 // The newest work folder that passed for this file's present bytes and still passes the program's checks.
 function passedBefore(x, src) {
-  let names = [];
-  try { names = fs.readdirSync(x.dir).sort().reverse(); } catch { return null; }
-  for (const n of names) {
-    const dir = path.join(x.dir, n);
-    const meta = readJson(path.join(dir, 'meta.json'), null);
-    if (!meta || meta.sourcePath !== src.path || !meta.passed || meta.passed.sourceSha !== src.sha) continue;
+  for (const { dir, meta } of workFolders(x, src.path)) {
+    if (!meta.passed || meta.passed.sourceSha !== src.sha) continue;
     const again = require('./rule_work').check({ dir, configDir: x.p.claudeDir });
     if (again.state === 'passed') return { dir, putBack: again.putBack };
   }
   return null;
 }
+
+// The mark of a build that stopped between two calls, its copy already written and paid for.
+const UNFINISHED = 'unfinished';
+const unfinishedBefore = (x, src) => (workFolders(x, src.path)
+  .find((w) => w.meta.sourceSha === src.sha && fs.existsSync(path.join(w.dir, UNFINISHED))) || {}).dir;
 
 async function compactOne(x, src, run) {
   const W = require('./rule_work');
@@ -292,15 +301,21 @@ async function compactOne(x, src, run) {
   }
   // A copy that passed for these very bytes and was not installed is not paid for again.
   const kept = run.hand ? null : passedBefore(x, src);
-  const made = kept ? { ok: true, dir: kept.dir } : W.prepare({
+  const begun = run.hand || kept ? undefined : unfinishedBefore(x, src);
+  const made = kept || begun ? { ok: true, dir: kept ? kept.dir : begun } : W.prepare({
     root: x.dir, configDir: x.p.claudeDir, projectDir: x.p.root, sourcePath: src.path,
   });
   if (!made.ok) return row('not_built', { why: made.reason });
+  if (begun) fs.rmSync(path.join(begun, UNFINISHED), { force: true });
   const r = kept ? { result: 'passed', tokens: 0, putBack: kept.putBack } : await writer.build(made.dir, {
     program: run.program, env: callEnv(x, run), configDir: x.p.claudeDir, stopped: run.stopped, left: run.left,
+    resume: Boolean(begun),
     pollMs: x.o.pollMs, callMs: x.o.callMs, over: run.hand ? undefined : (n) => usedToday(x) + n >= DAY_TOKENS, writerModel: run.writerModel, reviewModel: run.reviewModel,
   });
   const used = { tokens: r.tokens, putBack: r.putBack, why: r.why, bytesBefore: src.bytes };
+  if (r.result === 'unfinished' && readJson(path.join(made.dir, 'writer.json'), {}).id) {
+    fs.writeFileSync(path.join(made.dir, UNFINISHED), '', { mode: 0o600 });
+  }
   if (r.result !== 'passed') return row(r.result, used);
   if (run.stopped()) return row('stopped', { ...used, why: 'the switch was turned off' });
   let now;
@@ -312,9 +327,9 @@ async function compactOne(x, src, run) {
   return row('installed', { ...used, bytesAfter: copyBytes });
 }
 
-// A file's build counts for the day unless the service failed or the switch ended it.
-const builtToday = (x, file) => runsOf(x).some((r) => r.path === file && x.now() - r.at < DAY
-  && r.result !== 'unavailable' && r.result !== 'stopped' && r.result !== 'unchecked');
+// A file's build counts for the day unless the service failed, the switch ended it or it is still to be finished.
+const NOT_A_BUILD = ['unavailable', 'stopped', 'unchecked', 'unfinished'];
+const builtToday = (x, file) => runsOf(x).some((r) => r.path === file && x.now() - r.at < DAY && !NOT_A_BUILD.includes(r.result));
 const usedToday = (x) => runsOf(x).reduce((n, r) => n + (x.now() - r.at < DAY ? r.tokens || 0 : 0), 0);
 
 async function work(x, state, list, run) {
@@ -354,7 +369,7 @@ async function work(x, state, list, run) {
       Object.assign(state, { failures: 0, waitUntil: 0, paused: false });
     }
     writeState(x, state);
-    if (row.result === 'stopped') break;
+    if (row.result === 'stopped' || row.result === 'unfinished') break;
   }
   return { done, later };
 }
