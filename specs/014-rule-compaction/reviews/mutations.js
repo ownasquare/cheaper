@@ -55,6 +55,7 @@ const LIST = [
   ['F4 the hook starts no look while off', H, [['look: due && installed };', "look: due && installed && stored === 'off' };"]], [t('rule_compact_hook')]],
   ['F6 a guard with no record says nothing', G, [["const line = fs.existsSync(path.join(__dirname, 'manifest.json'))", 'const line = true']], [t('rule_watch')]],
   ['F8 the set-aside edits come first', G, [['const parts = [];', 'const parts = edited.length ? [`set aside: ${listed(edited)}`] : [];']], [t('rule_guard')]],
+  ['M21 a work folder is pruned file by file', 'cli/src/stores.js', [["new Set(['rule_compact_work'])", 'new Set()']], [t('rule_compact_open')]],
 ];
 
 const run = (files) => {
