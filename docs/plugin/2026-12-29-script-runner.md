@@ -261,3 +261,5 @@ sections list as not verified.
 ## Install from `5b7276b7` (2026-12-30)
 
 The coordinating thread installed the CLI, gateway and plugin from this commit and restarted the gateway. Read back here: plugin 0.5.43 enabled; `cheaper doctor` 0 failing, 2 warnings (both about sealing old log files); the stored switches show `script_runner` on and `rule_compact` off. T009 stays open: its acceptance tests, the `code_sha` and features-route readback and the screenshots of the installed dashboard were not done.
+
+**Desktop install on hold** (2026-12-30): spec 014's review found one of its own fixes in `5b7276b7` incomplete, so the desktop app is not replaced from that commit. The installed app is still 0.4.1, and `rule_compact` is off. T010 waits for a newer commit.
