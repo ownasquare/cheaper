@@ -100,22 +100,112 @@
 
 ## D. Spec lines against the code
 
-- [ ] D1 FR-003 "As built" and the table row on a build by hand
-- [ ] D2 FR-011 and FR-014 "As built"
-- [ ] D3 FR-016 "As built"
-- [ ] D4 FR-018 "As built" and the edge case "Hooks are switched off after an install"
-- [ ] D5 FR-027, both "As built" paragraphs
-- [ ] D6 "Open after the max review": is each "Fixed, with a test each" true, and is anything open that the list leaves out
+- [x] D1 FR-003 "As built" and the table row on a build by hand
+  - The entrypoint list, the per-folder notice and "a build by hand keeps no stamp" are as the code is.
+  - Says more than the code: "`install` removes a stored `off` rather than storing `on`" and the table's "is no such
+    choice". `keepOn()` stores `on` whenever removing the `off` does not switch the feature on (F2).
+- [x] D2 FR-011 and FR-014 "As built"
+  - As the code is (six planted losses; `moved_requirement`; the edit kept, named by the guard and by `status`; the
+    first line). A copy installed before the change keeps its old first line until its source changes.
+- [x] D3 FR-016 "As built"
+  - As the code is, for the pattern forms the guard reads (F8) and for a look that runs (F4).
+- [x] D4 FR-018 "As built" and the edge case "Hooks are switched off after an install"
+  - The second list, the `echo`, the restore by a look and the uninstall of every folder are as the code is.
+  - Says more than the code: "until the next `cheaper` command, whose look restores the set". For a set built by hand
+    before a notice counted, no command starts that look (F4). `status` then prints the same promise.
+  - Not said: with the record file alone gone the guard runs, so the `echo` stays silent (F6).
+- [x] D5 FR-027, both "As built" paragraphs
+  - Says more than the code: "an automatic call gets no key, token, address or provider variable". It gets none of
+    three name families; a token variable of another family passes (F1). The plugin document names the three families
+    and is right.
+  - The second paragraph is true as written and leaves out the call that the run's end cuts (F3).
+- [x] D6 "Open after the max review": is each "Fixed, with a test each" true, and is anything open that the list leaves out
+  - Each of M1 to M16 and M20 has a test that can fail, with two limits: M10's holds one helper only (F5), and M20's
+    and M4's hold the cases they name and not F2 and F1.
+  - Left out of the list: F1 to F4 and F6; that the by-hand results of T009 (SC-001, SC-003) are from before the fixes
+    (`tasks.md` says it); and lines that lag (F7).
 
 ## E. Test results
 
-- [ ] E1 What the CI run at `4e575657` covered, and which fix has no test in it
-- [ ] E2 The ticks of `5b7276b7` in `tasks.md` against their done conditions
+- [x] E1 What the CI run at `4e575657` covered, and which fix has no test in it
+  - Taken from the task and `tasks.md`, not read from the CI service here: Linux (CLI suite, parity gates, gateway
+    pytest, Playwright) and Windows passed at `4e575657`. The fix tests are in the CLI suite, and one in the gateway's, so they ran there.
+  - No test in it for: a call cut by the end of a run (`rule_writer.js:203`; my grep for its sentence in `cli/test`
+    did not match, and the same grep finds the sentence in the source); an estimate counted for a reply that is not
+    JSON; the hook's per-folder notice; the order "lock first" in the uninstall; F1, F2, F4, F6.
+  - No fix has a planted fault (A1), and my grep for a recorded red-first run in the four plugin documents of 014 did
+    not match (control: the same grep finds "M1" there). So "each fix's test fails without its fix" rests on reading.
+- [x] E2 The ticks of `5b7276b7` in `tasks.md` against their done conditions
+  - T001 to T005, T008 and T013: each "Done when" is "they pass" plus a point that holds, and the note
+    names what was not done: T003's own planted fault was not run, and T004's by-hand results are T009's from before the
+    fixes. The ticks are honest about it. What they do not give is a real-program result for the hook entry as built
+    (the `echo`), the edited-copy line or the restore by a look.
 
 ## Findings, ranked
 
-(none yet)
+Probes ran in temporary homes with the test helper's stand-in `claude` and invented text. No model was called and no
+real config folder was read or written.
+
+### High
+
+- **F1 M4 is not closed for a token variable with another prefix** (probe; the program's documentation).
+  `rule_writer.js:66`, `:69`, `:115-117`. `ownLoginEnv()` drops variables by three prefixes and `otherAccount()` refuses
+  by two lists of names. `CLAUDE_CODE_OAUTH_TOKEN` is on none: with it in the shell that starts the look, or in the
+  `env` block of the user's settings file, the automatic call keeps it and no refusal is given (probe, invented values).
+  The program's page on authentication, read 2026-12-30, ranks that variable above the stored login. So a run by itself
+  can spend on the account of that token, which need not be "the login the user already has". Not tried with the real
+  program. Also on no list, from the same page and `unverified` here: `ANTHROPIC_PROFILE` and the federation variables
+  in a settings file's `env`, and an active profile file outside the config folder.
+  Fix: drop that variable too, or better pass on only what a call needs (PATH, HOME, the config folder, proxy and
+  certificate variables, locale); add the names to both refusal lists; one test row each; let FR-027 name what is dropped.
+
+### Medium
+
+- **F2 Off by a profile or a variable, a build by hand of one file stores `on` and everything else is built with no
+  notice** (probe). `rule_compact.js:1205-1215`, `rule_watch.js:79-81`. Quality profile, or `CHEAPER_RULE_COMPACT=0`, no
+  notice ever shown: `build <one file>` installs it, `on` is stored, and the next look builds the other file (2 calls)
+  and edits the settings. FR-003 forbids that without the first notice. `build` says "you chose on" afterwards;
+  `install <work folder>` says the opposite (`:1341`). M20's test holds the default-on case only.
+  Fix: do not let an `on` that `keepOn()` wrote count as chosen (mark it), or refuse the command while the switch is off
+  and say how to switch it on; one test per way of being off; correct FR-003's "As built" line.
+- **F3 A call cut by the end of the run is paid for again at every look** (probe, clock moved by hand).
+  `rule_writer.js:203`, `rule_watch.js:307-308`, `:348`. A reviewer call that starts with less than a full call's time
+  left ends as `stopped`, "the run's time was over". `stopped` is also what a switch-off gives, so it does not count as
+  the file's build of the day and no wait is set. Three looks in under five hours: three writer calls for the same
+  file, each counted, none finished. A file whose calls need more than the run's 20 minutes together (a writer and two
+  reviewer calls of seven minutes) is then first in every run, uses the day's tokens and holds back all others, every
+  day. Before the fix this end counted as the service's failure and backed off. Whether a real file takes that long is
+  `unverified`; no real model answered here.
+  Fix: give that end its own result which counts as the file's build of the day, and start no call with less than a
+  full call's time left; a test with a moved clock.
+- **F4 No `cheaper` command starts the look for a set that was built by hand before a notice counted** (probe).
+  `rule_watch.js:449-454`, `thrift.js:427`. Since M20's fix a build by hand opens no gate, and `afterCommand()` starts a
+  look only when `allowed()`. Build one file by hand, then set `disableAllHooks`: `afterCommand('status')` is false,
+  the original stays left out, and `status` says "the next look restores the originals". With hooks off the plugin's
+  hook cannot start the look either (the program's documentation, not run here). The same holds for a stopped install
+  to finish and for a deleted source, and while the switch is off by a variable or a profile. Control: with a notice two
+  days old the command starts the look and it restores.
+  Fix: while a set is installed, start the hourly look whatever `allowed()` and the switch say (the look builds nothing
+  without them); in `thrift.js` likewise; one test; correct the edge case in the spec.
+
+### Low
+
+- **F5** M10's test holds `keepEdit()` alone (C5). Fix: one test through `guard.run()` and a restore.
+- **F6** The record file alone deleted: the hook says nothing and an edited source is not noticed until a look (probe,
+  B2). Fix: a guard that is run by the hook and finds no record prints the `echo`'s sentence.
+- **F7** Lines that lag or say more than the code: FR-003, FR-018's edge case and FR-027 (F2, F4, F1); FR-004 (the 40
+  sessions); FR-016 "Open" and FR-018a "Open" still say "not yet run" for tests the CI run has run; FR-018a's first
+  row lets `cheaper-rules/` go, while a file of the user's there now stays; the model-calls document still says "or ran
+  a build"; "Review passes run" names pass 2 only.
+- **F8** Small, told where found: pattern forms the guard reads as text and the order of the cut line (B1); the
+  by-hand install beside an uninstall (B6); `off` twice and the fixed sentence of `install` (C1).
+- **F9** No planted fault stands in any fix, and no red-first run of a fix test is on record (A1, E1).
 
 ## Not verified
 
-(filled in at the end)
+- F1 with the real program and a real token; the profile and federation names; a login in the system's key store.
+- F3's premise, how long real calls take, and SC-005 to SC-007: no real model answered in this review either.
+- That `disableAllHooks` also stops a plugin's hook (F4): from the documentation.
+- The CI results: taken as given. No test suite was run here; the six probes ran with a stand-in program.
+- The hook entry's `echo`, the edited-copy line and a restore by a look in a real session; the desktop app, Cowork, Linux
+  by hand.
