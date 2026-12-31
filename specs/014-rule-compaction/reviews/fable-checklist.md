@@ -21,8 +21,9 @@
 - [x] A3 The tests the max review named as holding a finding (`rule_watch.test.js:104`, `:218-220`): turned round, not deleted
   - Reading. `:218-220` is turned round: a set without its record now has to start a look (`:220-221`), and no look only
     once the settings hold nothing of it. `:104` is unchanged and still right as the fix was made: a reply that is never
-    valid is asked for again a day later, by design; what changed is that it counts tokens. No test asks for that count
-    on a reply that is not JSON (only on a slow call, `:525`).
+    valid is asked for again a day later, by design; what changed is that it counts tokens. `:104` does not ask for
+    that count, and my grep for `tokens` in `rule_writer.test.js` matched only the count of a good run (twice, 210); the
+    one place that asks for an estimate is the slow call at `:525`.
 
 ## B. High fixes: closes its scenario, opens no new one, its test can fail
 
@@ -46,7 +47,7 @@
   - Reading and probe. A look that runs restores (`rule_compact.js:989-990`, both `disableAllHooks` and
     `allowManagedHooksOnly`), and afterwards no call is paid for (`preflight`). The `echo` test runs the real entry.
   - Medium (F4, probe): the look that would do it is not started by a `cheaper` command for a set that was built by
-    hand before a notice counted. With hooks off the plugin's hook does not run either, so nothing restores.
+    hand before a notice counted. Where the plugin's hook is stopped too, or there is no plugin, nothing restores.
 - [x] B4 M4 `b21008d3`, `17a9d7bc`: what an automatic call inherits
   - Reading and probe. Closed for the variables named `ANTHROPIC_*`, `AWS_BEARER_TOKEN_*`, `CLAUDE_CODE_USE_*`, for the
     settings files' `env` keys of that kind and for `apiKeyHelper`. The tests can fail and print no value.
@@ -93,7 +94,8 @@
 - [x] C5 M10 `77dae893`: text written into a copy
   - Probe: the guard keeps the edited text, its line says so, `status` says so, and the place is the copy again.
   - Low (F5): the one test (`rule_guard.test.js:369`) calls `keepEdit` alone. Its name says "said, and survives a
-    restore"; its body does neither. No test fails when the call at `rule_guard.js:349-351` is taken out.
+    restore"; its body does neither. By my grep (F5) no other test names the kept folder or the guard's sentence, so
+    none is seen to hold the call at `rule_guard.js:349-351`; no fault was planted there to try it.
 - [x] C6 `80b69dae` (M17, M18, M19, M21) and `0fc5f643` (`status`)
   - Reading, no finding in the code. `status` now stops after 40 sessions or 256 MB without a record and says "on disk";
     FR-004 does not say so, only the plugin document does (F7).
@@ -156,8 +158,10 @@ real config folder was read or written.
   can spend on the account of that token, which need not be "the login the user already has". Not tried with the real
   program. Also on no list, from the same page and `unverified` here: `ANTHROPIC_PROFILE` and the federation variables
   in a settings file's `env`, and an active profile file outside the config folder.
-  Fix: drop that variable too, or better pass on only what a call needs (PATH, HOME, the config folder, proxy and
-  certificate variables, locale); add the names to both refusal lists; one test row each; let FR-027 name what is dropped.
+  What was run: the two functions with invented values. What the program does with the variable is from its page.
+  Fix: as the code already treats a key in the shell (`rule_writer.js:67-69`), drop the variable from the call, or
+  better pass on only what a call needs (PATH, HOME, the config folder, proxy and certificate variables, locale); in a
+  settings file's `env`, where it cannot be dropped, refuse; one test row each; let FR-027 name what is dropped.
 
 ### Medium
 
@@ -176,21 +180,27 @@ real config folder was read or written.
   reviewer calls of seven minutes) is then first in every run, uses the day's tokens and holds back all others, every
   day. Before the fix this end counted as the service's failure and backed off. Whether a real file takes that long is
   `unverified`; no real model answered here.
-  Fix: give that end its own result which counts as the file's build of the day, and start no call with less than a
-  full call's time left; a test with a moved clock.
-- **F4 No `cheaper` command starts the look for a set that was built by hand before a notice counted** (probe).
+  Fix: give that end its own result, keep the work folder, and let the next look go on at the call that was not made
+  (today only a folder that passed is used again, `rule_watch.js:260-271`); or let the run's time cover all calls of a
+  file that was started. Counting it as the day's build alone would pay the writer again every day. A test with a
+  moved clock.
+- **F4 After a `cheaper` command no look is started for a set that was built by hand before a notice counted** (probe).
   `rule_watch.js:449-454`, `thrift.js:427`. Since M20's fix a build by hand opens no gate, and `afterCommand()` starts a
   look only when `allowed()`. Build one file by hand, then set `disableAllHooks`: `afterCommand('status')` is false,
-  the original stays left out, and `status` says "the next look restores the originals". With hooks off the plugin's
-  hook cannot start the look either (the program's documentation, not run here). The same holds for a stopped install
-  to finish and for a deleted source, and while the switch is off by a variable or a profile. Control: with a notice two
-  days old the command starts the look and it restores.
+  the original stays left out, and `status` says "the next look restores the originals". Control: with a notice two
+  days old the command starts the look and it restores; `cheaper rules compact sync` typed by hand restores too.
+  Reach: where the plugin's hook still runs, it starts the look for any installed set (`thrift.js:457`), so this is for
+  machines without the plugin and for sessions whose plugin hooks are stopped. The program's page on hooks, read
+  2026-12-30, says that `allowManagedHooksOnly` stops plugin hooks; for `disableAllHooks` it does not say, `unverified`.
+  By reading, not probed: the same gate keeps a stopped install from being finished and a deleted source from being
+  dropped, and neither the hook nor a command starts a look while the switch is off by a variable or a profile.
   Fix: while a set is installed, start the hourly look whatever `allowed()` and the switch say (the look builds nothing
   without them); in `thrift.js` likewise; one test; correct the edge case in the spec.
 
 ### Low
 
-- **F5** M10's test holds `keepEdit()` alone (C5). Fix: one test through `guard.run()` and a restore.
+- **F5** M10's test holds `keepEdit()` alone (C5): my grep in `cli/test` for `set aside`, `cheaper-rules-edited`,
+  `editedDir` and `do not edit` matched that one test only. Fix: one test through `guard.run()` and a restore.
 - **F6** The record file alone deleted: the hook says nothing and an edited source is not noticed until a look (probe,
   B2). Fix: a guard that is run by the hook and finds no record prints the `echo`'s sentence.
 - **F7** Lines that lag or say more than the code: FR-003, FR-018's edge case and FR-027 (F2, F4, F1); FR-004 (the 40
@@ -205,7 +215,9 @@ real config folder was read or written.
 
 - F1 with the real program and a real token; the profile and federation names; a login in the system's key store.
 - F3's premise, how long real calls take, and SC-005 to SC-007: no real model answered in this review either.
-- That `disableAllHooks` also stops a plugin's hook (F4): from the documentation.
+- Whether `disableAllHooks` also stops a plugin's hook (F4): the page read does not say.
+- Where the calls run: the system's temporary folder (`rule_writer.js:192`), which other users share on Linux. Whether
+  the program reads a settings file found there under `--safe-mode` was not read or tried.
 - The CI results: taken as given. No test suite was run here; the six probes ran with a stand-in program.
 - The hook entry's `echo`, the edited-copy line and a restore by a look in a real session; the desktop app, Cowork, Linux
   by hand.
