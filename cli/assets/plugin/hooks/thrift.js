@@ -165,7 +165,8 @@ const BLOCK_RULE = '[Cheaper block handover] The user turned this on. When a blo
   + 'Do not archive it yourself. If starting is refused or unavailable, reply HANDOVER <brief path> and end. '
   + 'No work left: no handover.';
 
-const startPolicy = () => [policyText(), advisorOn() && THREAD_RULE, switches().block_handover && BLOCK_RULE]
+// `inAgent`: the block rule is for the session alone; an agent told it would start a new session and end.
+const startPolicy = (inAgent) => [policyText(), advisorOn() && THREAD_RULE, !inAgent && switches().block_handover && BLOCK_RULE]
   .filter(Boolean).join('\n');
 
 // The Features tab's `idle_thread_advisor` switch, read with features.py's precedence: stored override,
@@ -1095,13 +1096,14 @@ function onSessionStart(ev, cfg, now) {
   if (ev.source === 'startup') {
     try { compact = ruleCompact(now); } catch { /* never in the way of a session */ }
   }
-  st.handoverTold = switches().block_handover;
+  // A compaction inside an agent of the session (`agent_id`) says nothing about what the session was told.
+  if (!ev.agent_id) st.handoverTold = switches().block_handover;
   const script = scriptStep(ev, st);
   const wrote = writeJson(stateFile(ev.session_id), st);
   if (ev.source === 'startup') { try { startDietSync(ev.cwd, now, compact); } catch { /* never in the way of a session */ } }
   const lines = [ruleLine, mcpLine].map((fn) => { try { return fn(ev.cwd); } catch { return ''; /* no line */ } });
   // The instruction is given only when its record was written (FR-008a).
-  const policy = [startPolicy(), ...lines, script.give === 'rule' && !wrote ? '' : script.text].filter(Boolean).join('\n');
+  const policy = [startPolicy(Boolean(ev.agent_id)), ...lines, script.give === 'rule' && !wrote ? '' : script.text].filter(Boolean).join('\n');
   return emit('SessionStart', policy, [unenforcedLimits(cfg), idle, compact && compact.note].concat(notes));
 }
 

@@ -89,8 +89,9 @@
 A box is ticked only where the feature doc or CI shows everything its task asks, the planted faults included. "CI" is
 the run at `fe175fcd` (plugin 0.5.35): every step ran and passed, and the tests of this feature were read by name. Detail:
 [reviews/fable-checklist.md](reviews/fable-checklist.md). T008 and T009 rest on the last two sections of the feature
-doc, "Install from `e5ba526b`" and "Checks after the install". Of the max review's findings, M12 is fixed; M11
-(`install.js`) and M16 (`thrift.js`, spec 012) are not. Both are older than this feature and belong to no task here.
+doc, "Install from `e5ba526b`" and "Checks after the install". Of the max review's findings, M12 and, since
+later on 2026-12-30, M11 (`install.js`) are fixed. M16 (`thrift.js`, spec 012) is not: it went to the thread that holds
+`thrift.js`. It is older than this feature and belongs to no task here.
 
 | Task | Stands | Why |
 |---|---|---|

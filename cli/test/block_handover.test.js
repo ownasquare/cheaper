@@ -60,6 +60,21 @@ test('turned on while a session runs: the rule arrives once, at the next prompt'
   assert.equal(has(prompt('c1')), true, 'turned on again');
 });
 
+test('a compaction inside an agent neither gets the rule nor uses it up', (t) => {
+  sandbox(t);
+  const compact = (id, extra) => T.handle({ hook_event_name: 'SessionStart', session_id: id, source: 'compact', ...extra }, NOW);
+  const agent = { agent_id: 'x1', agent_type: 'general-purpose' };
+  start('e1');
+  choose('on');
+  const inside = compact('e1', agent);
+  assert.ok(inside.includes('[Cheaper threads]'), 'the start context was injected at all');
+  assert.equal(has(inside), false);
+  assert.equal(has(prompt('e1')), true, 'the session still gets it');
+  // The session's own compaction carries it and counts.
+  assert.equal(has(compact('e1')), true);
+  assert.equal(has(prompt('e1')), false);
+});
+
 test('the environment turns it on and a stored off wins', (t) => {
   sandbox(t);
   process.env.CHEAPER_BLOCK_HANDOVER = '1';

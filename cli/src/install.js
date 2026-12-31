@@ -40,9 +40,19 @@ function cheaperHookCmd(platform = process.platform) {
   return platform === 'win32' ? `type "${P.HOOK_POLICY}"` : `cat "${P.HOOK_POLICY}"`;
 }
 // The policy command and the two script-runner commands, by exact string.
+function isCheaperHook(h) {
+  return !!h && [cheaperHookCmd(), ...HOOK_EVENT_NAMES.map(P.scriptRuleCmd)].includes(h.command);
+}
 function isCheaperHookEntry(e) {
-  const ours = [cheaperHookCmd(), ...HOOK_EVENT_NAMES.map(P.scriptRuleCmd)];
-  return !!(e && Array.isArray(e.hooks) && e.hooks.some((h) => h && ours.includes(h.command)));
+  return !!(e && Array.isArray(e.hooks) && e.hooks.some(isCheaperHook));
+}
+// The entries without our commands. A command of the person's own in the same entry stays with that entry.
+function withoutCheaperHooks(entries) {
+  return entries.flatMap((e) => {
+    if (!isCheaperHookEntry(e)) return [e];
+    const hooks = e.hooks.filter((h) => !isCheaperHook(h));
+    return hooks.length ? [{ ...e, hooks }] : [];
+  });
 }
 
 // Spec 016: the copied hook, its state file and a temporary file a stopped write left. True if anything was there.
@@ -77,8 +87,7 @@ function dewireStandaloneHook() {
   for (const evt of ['SessionStart', 'UserPromptSubmit']) {
     const before = settings.hooks[evt];
     if (!Array.isArray(before)) continue;
-    const after = before.filter((e) => !isCheaperHookEntry(e));
-    if (after.length !== before.length) { settings.hooks[evt] = after; changed = true; }
+    if (before.some(isCheaperHookEntry)) { settings.hooks[evt] = withoutCheaperHooks(before); changed = true; }
     if (settings.hooks[evt] && settings.hooks[evt].length === 0) delete settings.hooks[evt];
   }
   if (changed) writeJSON(P.SETTINGS, settings);
@@ -122,7 +131,7 @@ function installHook() {
   settings.hooks = settings.hooks || {};
   const entry = (command) => ({ matcher: '', hooks: [{ type: 'command', command, timeout: 10 }] });
   for (const evt of HOOK_EVENT_NAMES) {
-    settings.hooks[evt] = (settings.hooks[evt] || []).filter((e) => !isCheaperHookEntry(e));
+    settings.hooks[evt] = withoutCheaperHooks(settings.hooks[evt] || []);
     if (evt === 'SessionStart') settings.hooks[evt].push(entry(cheaperHookCmd()));
     settings.hooks[evt].push(entry(P.scriptRuleCmd(evt)));
   }

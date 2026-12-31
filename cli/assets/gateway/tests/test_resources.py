@@ -8,6 +8,7 @@ import time
 
 import pytest
 
+import backoff
 import resources
 
 T0 = 1_800_000_000_000 // resources.HOUR_MS * resources.HOUR_MS  # the start of an hour
@@ -331,6 +332,42 @@ def test_a_level_change_is_kept(world):
         (0, 1, "wait_p95_ms", 250.0, "auto")]
     assert rec.level_events() == [
         {"ts": int(world.wall), "from": 0, "to": 1, "limit": "wait_p95_ms", "value": 250.0, "by": "auto"}]
+
+
+def test_an_event_noted_in_the_callback_is_in_the_file_when_the_round_ends(world):
+    event = {"ts": T0, "from": 0, "to": 1, "limit": "wait_p95_ms", "value": 250, "by": "auto"}
+    rec = world.recorder()
+    rec.on_sample = lambda _: rec.note_level(event)
+    rec.tick(hourly=False)
+    assert world.recorder().level_events() == [event]  # the engine that takes over reads it
+
+
+def test_a_hold_by_the_user_survives_through_the_file(world):
+    backoff.reset()
+    try:
+        rec = world.recorder()
+        rec.note_level(backoff.hold(2, T0))
+        rec.tick(hourly=False)
+        events = world.recorder().level_events()
+        backoff.reset()
+        assert backoff.restore(events, T0 + 3_600_000) == 2
+        assert backoff.held() == 2
+    finally:
+        backoff.reset()
+
+
+def test_the_thread_writes_a_level_change_without_waiting_for_the_minute(world):
+    rec = world.recorder()
+    rec.run_in_background(3600)
+    try:
+        rec.note_level({"from": 0, "to": 1, "by": "user"})
+        until = time.monotonic() + 5
+        while not world.recorder().level_events() and time.monotonic() < until:
+            time.sleep(0.01)
+        assert [e["to"] for e in world.recorder().level_events()] == [1]
+        assert rec.last_sample is None
+    finally:
+        rec.stop()
 
 
 def test_a_clean_stop_truncates_the_log_of_each_sqlite_store(world):

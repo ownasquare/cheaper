@@ -273,3 +273,8 @@ Tests: `rule_guard.test.js`, `rule_watch.test.js`, gateway `test_features.py`. S
 `specs/014-rule-compaction/reviews/mutations.js` now holds them: sizes from the folder, the cache fields left out, a
 `CLAUDE.md` excluded with its sibling place empty, and the copy path written in a second step. Each turned its named
 test red in a single-test probe with the fault applied in memory; the full mutation run has not been repeated.
+
+## `status` on an installed source (2026-12-30)
+
+Before a session has recorded what loaded, `status` lists the files on disk and said `can be swapped` for sources already
+swapped. A source in the installed record now reads `swapped: a copy of it is installed` (`rule_compact_open.test.js`).

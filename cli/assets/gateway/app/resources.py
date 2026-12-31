@@ -251,6 +251,7 @@ class Recorder:
         self._db: Optional[sqlite3.Connection] = None
         self._reported: set = set()
         self._stop = threading.Event()
+        self._wake = threading.Event()          # a level change to write, or the stop
         self._thread: Optional[threading.Thread] = None
 
     # -- the file
@@ -308,8 +309,9 @@ class Recorder:
         row = (int(_number(event.get("ts")) or self.clock()), _number(event.get("from")), _number(event.get("to")),  # INTEGER columns
                str(event.get("limit") or "")[:64] or None, _number(event.get("value")),
                str(event.get("by") or "auto")[:32])
-        with self._counter:  # written at the next round: the caller may be the event loop
+        with self._counter:  # the recorder's thread writes it: the caller may be the event loop
             self._levels = self._levels[-99:] + [row]
+        self._wake.set()
 
     def level_events(self, since_ms: float = 0) -> list:
         """The rows of the `level` table, oldest first, in the shape `backoff.restore` takes."""
@@ -317,13 +319,23 @@ class Recorder:
             rows = self._open().execute(
                 'SELECT ts, "from", "to", "limit", value, "by" FROM level WHERE ts >= ? ORDER BY ts, rowid',
                 (int(since_ms),)).fetchall()
-        return [dict(zip(("ts", "from", "to", "limit", "value", "by"), row)) for row in rows]
+        events = [dict(zip(("ts", "from", "to", "limit", "value", "by"), row)) for row in rows]
+        for event in events:  # a hold keeps a level in `value`, which the column made a float
+            if isinstance(event["value"], float) and event["value"].is_integer():
+                event["value"] = int(event["value"])
+        return events
 
     def _write_levels(self) -> None:
         with self._counter:
             rows, self._levels = self._levels, []
-        if rows:
+        if not rows:
+            return
+        try:
             self._write(lambda db: db.executemany("INSERT INTO level VALUES (?, ?, ?, ?, ?, ?)", rows))
+        except Exception as err:  # noqa: BLE001
+            with self._counter:  # kept for the next try
+                self._levels = (rows + self._levels)[-100:]
+            self._fail("level", err)
 
     # -- one round a minute
 
@@ -455,6 +467,7 @@ class Recorder:
                 self.on_sample(sample)
             except Exception as err:  # noqa: BLE001
                 self._fail("on_sample", err)
+            self._write_levels()  # what it noted must be there for an engine that starts now
         return sample
 
     # -- once an hour
@@ -686,8 +699,17 @@ class Recorder:
 
     def run_in_background(self, interval: float = INTERVAL_S) -> None:
         def run():
-            while not self._stop.wait(interval):
-                self.tick()
+            due = time.monotonic() + interval
+            while True:
+                woken = self._wake.wait(max(0.0, due - time.monotonic()))
+                self._wake.clear()
+                if self._stop.is_set():
+                    return
+                if woken:
+                    self._write_levels()
+                if time.monotonic() >= due:
+                    self.tick()
+                    due = time.monotonic() + interval
 
         self._thread = threading.Thread(target=run, name="cheaper-recorder", daemon=True)
         self._thread.start()
@@ -696,6 +718,7 @@ class Recorder:
         """A clean stop: the last part of a minute, the logs truncated, the file closed. Never raises."""
         try:
             self._stop.set()
+            self._wake.set()
             if self._thread is not None:
                 self._thread.join(5.0)
                 if self._thread.is_alive():
