@@ -64,6 +64,11 @@ pytest, Playwright) passed, and `reviews/mutations.js` killed all 10 planted fau
 faults below. The by-hand results of SC-001 and SC-003 that T004 asks for are T009's, seen on the code before the max
 review's fixes; they were not repeated on it.
 
+Review passes run (2026-12-30): high effort, max effort at `7f70d19f`, Fable at high effort at `5b7276b7`; the Warrior
+pass was not run, because it reads the spec only and the open risks are in the code. After the Fable fixes,
+`reviews/mutations.js` killed all 36 planted faults (the 10 above, the max review's and the Fable review's) at
+`00d6ab20` (heavy-run 20261230T171803-95843); the CLI test files that name a changed module passed 537 of 537.
+
 ## Slice 3: it runs by itself
 
 - [x] **T013** [after T004] (FR-006 `build`, FR-020, FR-026 to FR-028) Model calls and watch. Files: `cli/src/rule_writer.js` (new), `cli/src/rule_watch.js` (new), `cli/bin/cheaper.js` (`build`, `skip`, `sync`; the look after a command), `GW/app/stores.json` (runs, stamps, lock), `DOC`, `cli/test/rule_writer.test.js` (new), `cli/test/rule_watch.test.js` (new).

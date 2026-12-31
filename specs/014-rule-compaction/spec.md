@@ -38,7 +38,7 @@ Later the same day, passed on by the coordinator in its own words: a set must be
 | `on`, under 10,000 estimated tokens of rule text that can be swapped (`proposed`) | Nothing: no notice, no model call, no settings change |
 | `on`, more than that, first time on this machine | A notice names the files' size, the estimated tokens, the settings file and keys, and the way to stop it. The first run comes at the next session start at least 24 hours later (`proposed`), or at once if the user chose `on` himself. A build or install by hand covers the files it is given and is no such choice |
 | `on`, afterwards | New and changed files are compacted in the background within the limits of FR-027. Until a copy has passed, **the original loads in full**. The user is told what ran and what it used |
-| `off` | Nothing is watched or built. The original text is back at the next session start; if the user chose `off`, the set is then removed |
+| `off` | Nothing is built, and without a loaded set nothing is watched. The original text is back at the next session start; if the user chose `off`, the set is then removed |
 
 **The consequence for everyone who installs Cheaper, said once:** with this default, a user with a large rule set has his own model tokens spent, his Claude Code settings file edited and the rule text his model reads replaced, without being asked for each run or for the first one. He is told before the first run and can stop it. That follows from the owner's words above and conflicts with three standing rules; see D1 to D3.
 
@@ -92,10 +92,12 @@ So 014 as a product does not bring that session to one third by itself. The owne
 **Switch**
 - **FR-001** Feature `rule_compact`, "Rule compaction", states `off` and `on`, default `on`, variable `CHEAPER_RULE_COMPACT`, in `CLIENT_SIDE`, in no savings profile. Order: `CHEAPER_LAYERS_DISABLE` (off; `idle_thread_advisor` ignores it, this feature MUST NOT, because it changes what the model reads), stored choice, variable, a chosen Quality profile (off), on. A store that exists and cannot be read means off. The Features listing, the CLI, the guard and the hook MUST show the same state. Its text says that it uses the user's own tokens, edits Claude Code's user settings file, replaces what the model reads by checked shorter copies, and that equal model behaviour was not measured.
   - **As built (`893b8fc4`, `5f51a029`):** with a store that exists and cannot be used (it cannot be opened, is not JSON, has another version or no `overrides` object), the guard, the hook, the CLI and `describe()` give **off**, whatever `CHEAPER_RULE_COMPACT` says. With off, the guard puts the originals' text in every place and the set stays (FR-002); the hook gives no notice and starts no look; no automatic run starts, and `build` by hand is refused before any model call; `describe()` shows the store's error beside the state. `cheaper rules compact off` restores the originals and reports that the choice was not stored. A store that is wrong only in this switch's own entry: `CHEAPER_RULE_COMPACT` absent, blank or an unknown word gives off, `1`, `true`, `yes` or `on` gives on with the day's wait, and `install` and `off` work and replace the entry. An installed `guard.js` changes at the next install.
+  - **As built (Fable review):** "starts no look" above and in FR-002 holds without a loaded set. With one, the hook and a `cheaper` command start the hourly look whatever the switch says; it restores, finishes or checks that set and builds nothing.
 - **FR-002** `off` MUST put the originals' text in every place at the next session start and start no work. Only a stored `off`, the user's own choice, then also runs the restore of FR-018; an `off` from a variable, the kill switch, a profile or an unreadable store leaves the set in place, so that one shell's setting does not remove it for all sessions. `cheaper rules compact off` stores `off` and restores at once. A run that is going on MUST stop within 5 seconds of either, end its own model call and install nothing.
 - **FR-003** The user (not the model) is told, in the plugin's existing notice, at most once a day: before the first run, what "on by default" lists; after a run, which files, bytes before and after, tokens used as the model call reported them, what was refused, and the command that stops it. Without the first notice no model call and no settings change MUST happen by itself.
   - **As built (max review):** the notice counts only in a session a person reads (`CLAUDE_CODE_ENTRYPOINT` `cli`, `claude-desktop` or `claude-vscode`; an unknown or missing value does not count), and only for the config folder it was shown in. Only `claude-desktop` was read on a real session; the others are `unverified`. A build by hand keeps no stamp that opens the gate, and `install` removes a stored `off` rather than storing `on`.
   - **As built (Fable review):** while the switch is off by a variable or the Quality profile, `build` and `install` by hand are refused and store nothing. Their last line says whether the other files are now compacted by themselves.
+  - Before any notice the same look runs for a set built by hand: it may restore it or renew its hook entry, so "no settings change" above and in SC-004 is about a new set.
 
 **What loads**
 - **FR-004** Sizes MUST come from the newest session of the project that has an `instructions` record: `path`, `type` and the length of `content`, nothing else. Without one, `status` lists the files on disk and says "on disk, not what loaded".
@@ -241,7 +243,8 @@ Fixed, with a test each: M1 to M16, M20, C10, and the slow `status` on a large h
 
 ## Open after the Fable review (2026-12-30)
 
-Fixed: F1 to F6 and the order of the guard's line (F8), each with a test; the lines of F7. Still open
+Fixed: F1 to F6 and the order of the guard's line (F8), each with a test; the lines of F7; a planted fault for each fix of
+both reviews (F9, [mutations](reviews/mutations.js)). Still open
 ([findings](reviews/fable-checklist.md)):
 
 - **F1**, what stays: a federation profile made active in the user's own Anthropic configuration folder ranks above the
