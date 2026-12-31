@@ -60,6 +60,14 @@ const LIST = [
   ['M19 an uninstall does not say that `off` was not stored', 'cli/src/uninstall.js', [["${unstored ? '; NOT stored as off: ' + unstored : ''}", '']], [t('rule_compact_open')]],
   ['M17 a source that no copy can stand in for stays in the set', A, [['folderBroken(x.p, s) || unfit(s))', 'folderBroken(x.p, s))']], [t('rule_compact_open')]],
   ['FR-008 an added variable name is let through', L, [["add('variable_invented', at);", '{}']], [t('rule_compact_open')]],
+  ['E6 an active federation profile is let through', R, [['const profile = otherProfile(home, known);', 'const profile = null;']], [t('rule_login_env')]],
+  ['E2 a call reads the settings of its folder', R, [["'--setting-sources', 'user', ", '']], [t('rule_login_env'), t('rule_writer')]],
+  ['E5 a drop-in settings file is not read', R, [["...names.filter((n) => n.endsWith('.json')).map((n) => path.join(dropIns, n))", '']], [t('rule_login_env')]],
+  ['E5 a device profile is not read', R, [['plists: managedPlists || []', 'plists: []']], [t('rule_login_env')]],
+  ['E4 only the key helper is refused', R, [['OTHER_KEYS.find((k) => isSet(doc[k]))', "(isSet(doc.apiKeyHelper) && 'apiKeyHelper')"]], [t('rule_login_env')]],
+  ['E3 a sign-in address in the settings is let through', R, [['|CLAUDE_CODE_(CUSTOM_OAUTH_URL|PROVIDER_MANAGED_BY_HOST)', '']], [t('rule_login_env')]],
+  ['E8 a profile named off counts as none', R, [['/_USE_|_MANAGED_BY_/.test(name) && ', '']], [t('rule_login_env')]],
+  ['E9 a setup changed during a run is not seen', R, [['const elsewhere = o.elsewhere && o.elsewhere();', 'const elsewhere = null;']], [t('rule_login_env')]],
 ];
 
 const run = (files) => {

@@ -30,6 +30,7 @@ test('every call has the flags of FR-006, the child variable and a new id', asyn
   for (const c of calls) {
     for (const f of ['-p', '--safe-mode', '--no-session-persistence', '--system-prompt', '--json-schema']) assert.ok(c.argv.includes(f), f);
     assert.strictEqual(value(c.argv, '--tools'), '');
+    assert.strictEqual(value(c.argv, '--setting-sources'), 'user');
     assert.strictEqual(value(c.argv, '--model'), 'opus');
     assert.strictEqual(value(c.argv, '--output-format'), 'stream-json');
     assert.ok(c.argv.includes('--verbose'));
