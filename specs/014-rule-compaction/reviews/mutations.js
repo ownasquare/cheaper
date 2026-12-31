@@ -1,6 +1,6 @@
 'use strict';
-// The planted faults of tasks.md (T001, T002, T004, T005, T013): each is put into the source, the task's tests run,
-// at least one must fail, and the source is restored. Run from the root of a throwaway copy (heavy-run makes one).
+// The planted faults of tasks.md (T001, T002, T004, T005, T013), and one for each fix of the max review (M) and the
+// Fable review (F): each is put into the source, its tests run, at least one must fail, and the source is restored. Run from the root of a throwaway copy (heavy-run makes one).
 // `--check` only checks the anchors.
 const fs = require('fs');
 const path = require('path');
@@ -11,6 +11,8 @@ const G = 'cli/assets/plugin/hooks/rule_guard.js';
 const C = 'cli/src/rule_compact.js';
 const W = 'cli/src/rule_work.js';
 const A = 'cli/src/rule_watch.js';
+const R = 'cli/src/rule_writer.js';
+const H = 'cli/assets/plugin/hooks/thrift.js';
 const t = (n) => `cli/test/${n}.test.js`;
 // The write of the place and its read-back, whatever its arguments are.
 const PLACE = /  putFile\(place, item\.copy,.*\n(?:.*\n){3}/;
@@ -27,6 +29,32 @@ const LIST = [
   ['T005 a line comes back without its heading', W, [['if (!above) { back.add(head.j); more = true; }', '']], [t('rule_work')]],
   ['T013 a missing answer is the same', W, [["if (got.length !== 1) return 'missing';", "if (got.length !== 1) return 'same';"]], [t('rule_writer'), t('rule_work')]],
   ['T013 no daily limit', A, [['if (!run.hand && usedToday(x) + estimate(src.chars) > DAY_TOKENS)', 'if (false)'], ['over: run.hand ? undefined : (n) => usedToday(x) + n >= DAY_TOKENS,', 'over: undefined,']], [t('rule_watch')]],
+  ['M1 a source whose copy is left out is taken', C, [["if (kind !== 'folder' && [...ctx.excludes, ...managed].some(hits(placeOf(p, placeKey(p, file))))) {", 'if (false) {']], [t('rule_compact_install'), t('rule_watch')]],
+  ['M1 the guard does not name a left-out copy', G, [['if (dropped(place)) copyLeftOut.push(entry.path);', 'if (false) copyLeftOut.push(entry.path);']], [t('rule_guard')]],
+  ['M2 a lost record is not made again', C, [['if (stillSet(set, now)) {', 'if (false) {']], [t('rule_watch'), t('rule_compact_uninstall')]],
+  ['M3 hooks switched off restore nothing', C, [['if (hooksOff) return { ...restore(p, o), hooksOff };', '']], [t('rule_watch')]],
+  ['M4 another account does not stop a run', A, [['const elsewhere = otherAccount(x);', 'const elsewhere = null;']], [t('rule_watch')]],
+  ['M5 an unattended session takes the notice', H, [['const watched = WATCHED.includes(process.env.CLAUDE_CODE_ENTRYPOINT);', 'const watched = true;']], [t('rule_compact_hook')]],
+  ['M6 an uninstall does not stop a run', A, [[': () => !mine() || !switchOn(x);', ': () => !switchOn(x);'], ['if (!run.mine()) break;', '']], [t('rule_watch')]],
+  ['M7 a passed copy is paid for again', A, [['const kept = run.hand ? null : passedBefore(x, src);', 'const kept = null;']], [t('rule_watch')]],
+  ['M8 an off typed during an install is lost', C, [["if (!offBefore && storedOff(p)) return fail('the switch was turned off', { stopped: true });", '']], [t('rule_watch'), t('rule_compact_install'), t('rule_compact_ends')]],
+  ['M9 a stopped install is not finished', C, [['if ((m.settings.pending || []).length) {', 'if (false) {']], [t('rule_watch'), t('rule_compact_install'), t('rule_compact_ends')]],
+  ['M10 and F5 an edit in a copy is written over', G, [['const kept = keepEdit(root, dir, key, entry);', 'const kept = null;']], [t('rule_guard'), t('rule_watch')]],
+  ['M11 a slow file counts as the service', R, [["return no('too_slow', 'the call took too long');", "return no('unavailable', 'the call took too long');"]], [t('rule_watch'), t('rule_writer')]],
+  ['M12 a binding line may be moved', L, [["if (e.how === 'moved' && e.why !== 'repetition') {", 'if (false) {']], [t('rule_ledger'), t('rule_work')]],
+  ['M13 one notice for every folder', A, [['(usualFolder(x) ? state.noticeAt : (state.noticeIn || {})[path.resolve(x.p.claudeDir)]) || 0;', 'state.noticeAt || 0;']], [t('rule_watch')]],
+  ['M14 a name with two dots is cut', L, [['[A-Za-z0-9_-]+(?:\\.[A-Za-z0-9_-]+)*\\.(?:md|', '[A-Za-z0-9_-]+\\.(?:md|']], [t('rule_ledger')]],
+  ['M15 the line off leaves stays', A, [['RC.sweep(rcOptions(x));', '']], [t('rule_watch')]],
+  ['F1 the call gets the whole environment', R, [['return Object.fromEntries(Object.entries(env).filter(([name]) => PASSED.test(name)));', 'return { ...env };']], [t('rule_watch')]],
+  ['F1 a token in the settings file is let through', R, [['|CLAUDE_CODE_OAUTH_[A-Z_]+', '']], [t('rule_watch')]],
+  ['F2 and M20 a command by hand stores on', C, [['return SWITCHED_OFF;', "return storeChoice(p, 'on');"]], [t('rule_watch')]],
+  ['F2 a build by hand runs while off', A, [['if (!switchOn(x)) return fail(', 'if (false) return fail(']], [t('rule_watch')]],
+  ['F3 a call is started to be cut', R, [['if (o.left && o.left() < (o.callMs || CALL_MS)) return', 'if (false) return']], [t('rule_watch')]],
+  ['F3 the writer is asked again', R, [['if (!o.resume) {', 'if (true) {']], [t('rule_watch')]],
+  ['F4 a command starts no look before the notice', A, [['if (!installed && !(switchOn(x) && allowed(x, state))) return false;', 'if (!(switchOn(x) && allowed(x, state))) return false;']], [t('rule_watch')]],
+  ['F4 the hook starts no look while off', H, [['look: due && installed };', "look: due && installed && stored === 'off' };"]], [t('rule_compact_hook')]],
+  ['F6 a guard with no record says nothing', G, [["const line = fs.existsSync(path.join(__dirname, 'manifest.json'))", 'const line = true']], [t('rule_watch')]],
+  ['F8 the set-aside edits come first', G, [['const parts = [];', 'const parts = edited.length ? [`set aside: ${listed(edited)}`] : [];']], [t('rule_guard')]],
 ];
 
 const run = (files) => {
