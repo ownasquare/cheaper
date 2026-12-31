@@ -143,5 +143,5 @@ For T056: a row only needs its dimension 2 (`state`, `value.refused`, `value.cha
 New module; nothing imports it yet (T055, T056, T053 and T094 will). Tests: `cli/assets/gateway/tests/test_scorecard.py`; neighbours whose code it
 reads: `test_limits.py`, `test_feature_verdict.py`.
 
-The tests were written with the module and **had not been run when this was committed** (one thread runs all suites). The test-first step, seeing
-them fail, was not observed. The module compiled and answered one sample call.
+The tests were written with the module; the test-first step, seeing them fail, was not observed. Their run at `6dad501d`
+(remote, 2026-12-31) passed: 330 tests, 0 failed.

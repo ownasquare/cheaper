@@ -418,7 +418,7 @@ owner's installed plugin: the owner installs when they want to.
     engines at once; hooks' reports added up once each; requests while watching was paused; kinds of login as counts. Document:
     `docs/machine-cost/recorder.md`.
   - Done when: its own cost over one hour is under its limit.
-- [ ] T038 [P] [US2] Back-off controller: `cli/assets/gateway/app/backoff.py`
+- [X] T038 [P] [US2] Back-off controller: `cli/assets/gateway/app/backoff.py`
   - Needs: T003. Contract: machine.md "Limits" (its table) and "Back-off". Field: `Limit.max_level`.
   - Test: `cli/assets/gateway/tests/test_backoff.py`: a table of made-up minutes for each limit and direction; the highest level of each limit;
     waiting far over its hard limit for an hour stays at 2; only the restart limit, memory, CPU and the user reach 3; no flapping; the good time
@@ -508,7 +508,7 @@ owner's installed plugin: the owner installs when they want to.
   - Test: `scripts/scorecard/tests/test_conformance.py`: the planted conversation faults, the two reach cases and the one that throws. Document:
     `docs/scorecard/conformance.md`.
   - Done when: dimensions 1, 2 and 10 come out for the planted set, for all seven situations and all nine shapes.
-- [ ] T051 [P] [US4] Decision function: `cli/assets/gateway/app/scorecard.py`
+- [X] T051 [P] [US4] Decision function: `cli/assets/gateway/app/scorecard.py`
   - Needs: T003. Contract: scorecard.md "Decision", `EXTRA_ROWS` included. Fields: every field of `ScorecardRow`.
   - Test: `cli/assets/gateway/tests/test_scorecard.py`: nine rules, each way into rules 1 and 3, every pair that can meet, lab-only and watched never
     "keep", 0.1 to 1% of spend light and not light, `proposed` never fails a row, a hold that has ended, one whose time does not run, a fault that

@@ -60,4 +60,4 @@ behaviour is unchanged until the recorder and the app patch (T037, T042) are in.
 
 ## Tests
 
-`cli/assets/gateway/tests/test_backoff.py`.
+`cli/assets/gateway/tests/test_backoff.py`. Their run at `f6915b92` (remote, 2026-12-31) passed: 167 tests, 0 failed.
