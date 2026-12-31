@@ -108,6 +108,9 @@ pass was not run, because it reads the spec only and the open risks are in the c
   - 2026-12-30, final screens, after the row's text changed (`80b69dae`): light and dark opened; the row reads On and
     the info panel shows the whole text. `features-rule-compact-light-final.jpg`, `features-rule-compact-dark-final.jpg`
     in the same folder.
+  - 2026-12-30, notices and `status`: captured as text (not screenshots) from a temporary home with invented rules and
+    a stand-in `claude`, opened, kept outside git as `014-captures/notices-and-status.txt`. Seen: before a session has
+    recorded what loaded, `status` still says `can be swapped` for files already swapped; only the run list shows them.
   - 2026-12-30: planted faults A to C of 2026-12-29 stand (handoff). Test results: Python 276 of 276 at `56faa437` (20261230T123828-92321) and the CI run at `4e575657`.
   - 2026-12-29, order changed: landed before T011 has a result. T009 has real-program results; SC-005, SC-006 and SC-007 are `unverified` (2026-12-29: refused by a usage limit, unmeasured). The owner asked for this switch on by default, so it is on `dev`; nothing is released or installed. Not ticked: the screen captures and those results are open.
 
