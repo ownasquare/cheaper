@@ -113,3 +113,7 @@ coordinator switched it off. It stays off until the coordinator or the owner dec
   being removed; its last commit is on that repository's `origin/dev`.
 - To resume: `git fetch origin`, make a new sparse worktree from `origin/dev`, read this file, the 014 row of the alignment
   board and the end of `spec.md`, then start at item 1.
+
+Added after this was written: the notices and `status` were captured as text (`014-captures/notices-and-status.txt`,
+see T008 in `tasks.md`). One low point seen there is open: `status` says `can be swapped` for swapped files until a
+session records what loaded.
