@@ -137,6 +137,30 @@ def test_restart_limit_is_level_three_for_an_hour():
     assert run.level == 2
 
 
+def test_a_limit_that_could_not_have_caused_the_level_does_not_keep_it():
+    """Disk (highest level 1) stays over its warning figure after the restart hour: down to 1, one at a time."""
+    run = Run()
+    run.minute({"engine_restarts_10m": 5})
+    run.minutes(59, bad("disk_work_mb"))
+    assert run.level == 3
+    run.minute(bad("disk_work_mb"))
+    assert run.level == 2
+    run.minutes(9, bad("disk_work_mb"))
+    assert run.level == 2
+    run.minute(bad("disk_work_mb"))
+    assert run.level == 1
+    run.minutes(60, bad("disk_work_mb"))
+    assert run.level == 1
+
+
+def test_one_limit_that_could_have_caused_the_level_keeps_it():
+    run = Run()
+    run.minutes(3, over("cpu_busy_pct"))
+    assert run.level == 3
+    run.minutes(30, {**bad("disk_work_mb"), **bad("cpu_busy_pct")})
+    assert run.level == 3
+
+
 def test_waiting_is_not_judged_below_ten_requests():
     run = Run()
     run.minutes(5, over("wait_p95_ms"), requests=9)

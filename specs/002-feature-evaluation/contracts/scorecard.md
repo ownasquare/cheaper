@@ -115,13 +115,14 @@ the spec in order, with these details:
   `not_applicable` for observers. A rewrite that loses nothing may pass by its class in `layer_class.py`; then `basis` says "by class".
 - Dimension 12 and rule 8 read `attribution_report.features_payload()` and `trials.report()`. The lab never feeds them.
 - `repair.tried`: the module that failed has changed since (`repair.module_sha`) and has been measured again.
-- **Rule 8** needs `evidence_step` `tried` or `compared`, and names it. A saving of 1% of spend or more is enough by itself. Between 0.1% and 1% the
+- **Rule 8** needs `evidence_step` `tried` or `compared` (`watched` or higher for observers and the savings line, which remove no text), and names it. A saving of 1% of spend or more is enough by itself. Between 0.1% and 1% the
   feature must also be light. If it is not: rule 7, `fix`, when the light limits act; `keep` with a warning while they are `proposed`.
 - **Hold**: `missing_from` is the date from which the missing evidence could be collected, and `hold_until` is 30 days after it. While that date is
   not known, `hold_until` is null and the row says that the time does not run. That is so for:
   real traffic before the gateway carries any; a trial before the user agreed, or for a feature that passed the lab and was never given one; the
   answer-quality run before the owner allows it to be paid for. After `hold_until`: `remove`, rule `hold_ended`.
-- Observers: `keep` when a kept feature or a named decision reads them and they are light; otherwise rule `observer`, `remove`.
+- Observers: `keep` when a kept feature or a named decision reads them, they are light and they were at least watched; otherwise rule `observer`,
+  `remove`, or `hold` while the reader, the lightness or the watching is not known.
 
 **Families**: features with the same group and the same edit zones. Best first by tokens removed alone, then each next one by what it still
 removes after those chosen. Lab tokens are used only to order and to find copies.
@@ -193,7 +194,7 @@ median session of research.md section 6 from the price table, marked `estimated`
 ## Must be tested
 
 Each of the nine rules, each way into rules 1 and 3, and each pair where two could match. A `proposed` limit never fails a row. A lab-only row and a
-watched one are never "keep". A saving between 0.1% and 1% that is light, not light, and not light with `proposed` limits. A hold that has ended; one
+watched saver are never "keep"; a watched observer or savings line can be. A saving between 0.1% and 1% that is light, not light, and not light with `proposed` limits. A hold that has ended; one
 whose time does not run, 90 days later. A second build keeps the first date and notices a repair. The waiting budget with one feature too many. The
 verdict policy file and `POLICY_V` are unchanged. The published table has exactly the features of the registry plus `EXTRA_ROWS`, each once.
 

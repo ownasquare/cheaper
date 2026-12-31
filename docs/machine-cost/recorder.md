@@ -74,7 +74,7 @@ recorder's thread once a minute: `{ts, requests, wait_s, wait_p95_ms, level, aft
   percentile is null when no request came in the last 10 minutes.
 - **Sleep**: after a gap of more than 3 minutes on either clock, that sample carries no CPU, request or waiting figure.
 - **Each hour** (and at the first sample): the hooks' new runs, sessions by day and app, hourly rows, the size of each
-  store, the age limits (48 hours raw, 400 days the rest) and the 5 MB cap. Making an hourly row again gives the same
+  store, the age limits (48 hours raw; the rest up to 400 days, as many as fit in 5 MB) and the 5 MB cap. Making an hourly row again gives the same
   row, and an hour already partly trimmed is not made again.
 - The `all` row adds the processes of each minute (not the recorder, which is a thread of the engine) and the hooks'
   CPU. A minute with an unreadable process has no total. `wait_p95_ms` of an hour is the 95th percentile of the
@@ -94,8 +94,9 @@ The hour row with role `hooks` holds their CPU and the peak memory of one hook.
 
 ### Open points and what is not verified
 
-- **400 days and 5 MB conflict.** Six roles by the hour and about 85 stores by the day do not fit in 5 MB for 400 days.
-  The cap wins: the oldest long-history rows go first, then raw samples. The owner of the spec decides which figure moves.
+- **400 days and 5 MB, decided.** Six roles by the hour and about 85 stores by the day do not fit in 5 MB for 400 days.
+  The 5 MB cap (FR-028) wins: history is kept up to 400 days, as many as fit in 5 MB. The oldest long-history rows go
+  first, then raw samples.
 - "The most hooks at once" is not computed: the hooks' counters do not say it.
 - Hook text is kept in bytes, not tokens.
 - No hook writes `HookTiming` (`hooks`, `route`, `started_day`) or `run/hooks.json` yet (T089 and later), so those

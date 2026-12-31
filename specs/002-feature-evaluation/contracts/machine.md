@@ -80,6 +80,8 @@ minutes, one moment in which all 50 send, ten chats already edited. `full_load.p
 - A level can only go up as far as the last column of the limits table allows for the limit that caused it.
 - Two bad minutes in a row: one level up. One over `hard`: one level up at once. Ten good minutes in a row: one level down. Up again within ten
   minutes of coming down: the good time needed doubles, up to two hours. It goes back to ten minutes after a day without a change.
+- A bad minute keeps the present level only if a limit it is bad by could have caused that level (its highest level is the present one or above).
+  Otherwise the minute counts as good for coming down.
 - Fewer than 10 requests in the last 10 minutes: waiting is not judged, and counts as good. Without this a level could never end while few requests
   pass through the engine.
 - Memory pressure reported by the system: at least level 1 while it lasts. macOS `kern.memorystatus_vm_pressure_level` of 2 or more;

@@ -135,7 +135,7 @@ before; the lab finds this by giving it the same request with and without the ea
 
 ## ResourceSample, Hour and SessionDay
 
-SQLite file `resources.db`, at most 5 MB.
+SQLite file `resources.db`, at most 5 MB. "Kept 400 days" below means up to 400 days, as many as fit in 5 MB; the cap wins.
 
 `sample`: `ts`, `role`, `memory_mb`, `cpu_s` (since the process started), `requests`, `wait_p95_ms`, `wait_s`, `level`. Kept 48 hours.
 `hour`: `hour`, `role`, `memory_p50_mb`, `memory_p95_mb`, `cpu_s`, `requests`, `wait_s`, `wait_p95_ms`, `samples`, `requests_paused` (while watching
@@ -203,7 +203,7 @@ Made by `build.py` and by the API. One per feature, plus the rows of `EXTRA_ROWS
 |---|---|---|
 | `feature`, `name`, `family`, `kind` | string | `kind`: `saver` or `observer` |
 | `dimensions` | twelve of `{id, state, value, limit, basis, measured_at, build, correctable, how, judged_by}` | `state`: `pass`, `fail`, `not_measured`, `not_applicable`. The last three only for `fail`; `correctable`: `yes`, `no`, `not_judged` |
-| `evidence_step` | `none`, `watched`, `tried`, `compared` | FR-072. "Keep" needs one of the last two |
+| `evidence_step` | `none`, `watched`, `tried`, `compared` | FR-072. "Keep" needs one of the last two; for observers and the savings line, `watched` or higher |
 | `bill` | `yes`, `no`, `not_known_yet` | Whether the whole bill went down. Never "no effect" for want of data |
 | `counted` | `{tokens, error_low, error_high, requests}` or null | From `Trial`. Local only, never published |
 | `ratios` | `{wait_s_per_usd, cpu_s_per_usd}` or null | Set once a saving is counted |

@@ -29,7 +29,8 @@ PRODUCT = "cheaper"
 STATES = ("pass", "fail", "not_measured", "not_applicable")
 PASSED = ("pass", "not_applicable")
 STEPS = ("none", "watched", "tried", "compared")
-REAL_STEPS = ("tried", "compared")  # FR-072: "keep" rests on one of these
+REAL_STEPS = ("tried", "compared")  # FR-072: "keep" of a saver rests on one of these
+WATCHED_STEPS = ("watched",) + REAL_STEPS  # FR-039: enough for a row that removes no text
 
 DIMENSIONS = {1: "reach", 2: "safety", 3: "answer quality", 4: "waiting added", 5: "CPU", 6: "memory", 7: "disk",
               8: "processes and threads", 9: "life cycle", 10: "other tools", 11: "ease of use", 12: "savings"}
@@ -334,7 +335,8 @@ def decide(row: Any, limits: Any, today: Any) -> dict:
             needs.append("a count of the tokens removed")
         if not saving.get("usd_basis"):
             needs.append("what the money figure rests on")
-    real = step in REAL_STEPS
+    quiet = observer or savings_line  # they remove no text, so there is nothing to try or compare
+    real = step in (WATCHED_STEPS if quiet else REAL_STEPS)
     all_passed = all(states[i] in PASSED for i in range(1, 12))
     if all_passed and not needs and real:
         if observer:
@@ -360,10 +362,12 @@ def decide(row: Any, limits: Any, today: Any) -> dict:
     # 9: hold
     only_real = all_passed and not needs
     if not real:
-        needs.append("real use, evidence step tried or compared")
+        needs.append("real use, evidence step watched or higher" if quiet
+                     else "real use, evidence step tried or compared")
     missing.extend(needs)
-    # An observer and the savings line remove no text, so no trial can bring them step 2: nothing to count down to.
-    stuck = only_real and (observer or savings_line)
+    # FR-043: the time does not run for a row that passed the lab and was never given a trial. A quiet row never gets
+    # one, so while being watched is all it lacks there is no end date.
+    stuck = only_real and quiet
     start = _date(row.get("missing_from"))
     until = start + timedelta(days=HOLD_DAYS) if start and not stuck else None
     if until and now > until and not product:

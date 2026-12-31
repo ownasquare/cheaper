@@ -81,7 +81,7 @@ and `growth_mb_per_1k`.
 | 3 | remove | `same_text_as` another feature (lab is enough); or, watched or more and with enough calls, `share_hi` or `family_share_hi` under 0.1% |
 | observer | remove | In the place of rule 3, for observers: `read_by` is `[]`, or it is not light by something that counts |
 | 4, 5, 6, 7 | fix | Safety; missing input; answers; any of rows 4 to 11 |
-| 8 | keep | Rows 1 to 11 passed, row 12 passed, step `tried` or `compared` |
+| 8 | keep | Rows 1 to 11 passed, row 12 passed, step `tried` or `compared`. Observers and the savings line: rows 1 to 11 passed, step `watched` or higher |
 | hold_ended | remove | Would be `hold`, and `today` is after `missing_from` plus 30 days |
 | 9 | hold | Everything else |
 
@@ -112,10 +112,11 @@ out.
 
 These are readings, not changes to the spec. Each can be changed in one place.
 
-1. **FR-039 before FR-044.** "A lab-only row and a watched one are never keep" is applied to every row, observers and the savings line included.
-   The contract also says an observer that is read and light is `keep`. An observer and the savings line remove no text, so no trial can bring them
-   to step `tried`: once rows 1 to 11 pass they stay on `hold` with no end date, and none of them can reach `keep` today. **The owner of the spec
-   should decide how these rows become `keep`.**
+1. **FR-039 and FR-044, decided.** Observers and the savings line remove no text, so there is nothing to try or
+   compare. They can reach `keep` at step `watched` or higher once rows 1 to 11 pass (an observer also needs a
+   non-empty `read_by` and a known lightness). A saver still needs `tried` or `compared`, and a lab-only row is never
+   `keep`. A lab-only observer or savings line that lacks nothing else is held with no end date (FR-043: no trial is
+   ever given to it).
 2. Rule 3's two share tests need step `watched` or more and the sample sizes. T080 lists only the "same text" way as one the lab may decide.
 3. "At least 0.1% of spend" is read on `share_lo`.
 4. A `stale` row is not kept: its figures are about other code. It can still be fixed or removed on them.
@@ -144,4 +145,5 @@ New module; nothing imports it yet (T055, T056, T053 and T094 will). Tests: `cli
 reads: `test_limits.py`, `test_feature_verdict.py`.
 
 The tests were written with the module; the test-first step, seeing them fail, was not observed. Their run at `6dad501d`
-(remote, 2026-12-31) passed: 330 tests, 0 failed.
+(remote, 2026-12-31) passed: 330 tests, 0 failed. That was before the cases for the decided reading 1,
+which run on CI.

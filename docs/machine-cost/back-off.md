@@ -47,11 +47,15 @@ The contract's, plus these choices where it does not say:
 - While a level is held, samples change no level. An engine that grows is still replaced.
 - `need_min`, the doubled good time, is not a column of the `level` table. A restart brings it back to 10 minutes.
 
-## A gap in the contract
+## A gap in the contract, decided
 
-A minute is bad when any limit that may act is over "warn" (FR-024), so a limit that could never have caused the
-present level still keeps it: disk over its warning figure after the restart hour leaves level 3 in place. Built as
-written. It cannot happen while disk, memory and CPU are `proposed`; the process limit (`design`) could.
+A minute is bad when any limit that may act is over "warn" (FR-024). Read literally, a limit that could never have
+caused the present level would still keep it: disk over its warning figure after the restart hour would leave level 3
+in place. Decided: a bad minute keeps the present level only if a limit it is bad by could have caused it (that
+limit's highest level is the present level or above). Otherwise the minute counts as good for coming down, under the
+usual good-time rules, one level at a time. Going up is unchanged. Tests:
+`test_a_limit_that_could_not_have_caused_the_level_does_not_keep_it` and
+`test_one_limit_that_could_have_caused_the_level_keeps_it`.
 
 ## What it affects
 
@@ -60,4 +64,5 @@ behaviour is unchanged until the recorder and the app patch (T037, T042) are in.
 
 ## Tests
 
-`cli/assets/gateway/tests/test_backoff.py`. Their run at `f6915b92` (remote, 2026-12-31) passed: 167 tests, 0 failed.
+`cli/assets/gateway/tests/test_backoff.py`. Their run at `f6915b92` (remote, 2026-12-31) passed: 167 tests, 0 failed; that
+was before the two tests of the decided gap, which run on CI.

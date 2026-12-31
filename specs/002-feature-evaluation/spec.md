@@ -472,13 +472,15 @@ edit, a model change or a broken conversation, and the text its hooks and advice
   memory pressure. Waiting alone MUST NOT lead to level 3: FR-022 already bounds it, and level 3 breaks every conversation with edits. Level 3
   needs an unstable engine (the restart limit), memory or CPU over a hard limit that may act, or the user's choice.
 - **FR-024**: It MUST go up a level after two bad minutes in a row, or at once on a hard limit, and come down one level after ten good
-  minutes. A minute is bad when a limit that may act is over its "warn" figure. When it has to go up again within ten minutes of coming down, the
+  minutes. A minute is bad when a limit that may act is over its "warn" figure. For coming down, a bad minute counts as good when none of
+  its limits could have caused the present level. When it has to go up again within ten minutes of coming down, the
   good time needed doubles, up to two hours.
 - **FR-025**: An engine over its hard memory limit for three samples in a row MUST be replaced by a fresh one, at most once in ten minutes. The
   fresh one MUST be ready before the old one stops taking requests, so that no request goes round Cheaper because of it.
 - **FR-026**: Each change of level MUST be recorded with its time, cause and figure, be visible to the user, and be overridable by the user.
 - **FR-027**: Only modules of features that are switched on may load before the first request, and that MUST happen before the engine reports ready.
-- **FR-028**: The recorder MUST have its own limits: at most 0.5% of one core on average and 5 MB of disk.
+- **FR-028**: The recorder MUST have its own limits: at most 0.5% of one core on average and 5 MB of disk. Its history is kept up to
+  400 days, as many as fit in 5 MB.
 - **FR-029**: After 30 minutes without a request the engine SHOULD stop, and SHOULD start again at the next session start. Build this only if
   the measured idle memory of the engine is over 100 MB.
 - **FR-069**: Every limit below MUST be tested with one chat and at full load, and both results published. At full load every request MUST
@@ -548,7 +550,8 @@ only warn until they are `calibrated`. Whether a memory stop should act before t
   also show seconds of waiting and CPU seconds per dollar saved.
 - **FR-038**: The decision MUST be worked out by rule, first match wins, in the order given under "Decision rule". Same input, same decision.
 - **FR-039**: Lab evidence MAY decide safety, machine cost, reach and life cycle, and that a feature only repeats a kept one. It MUST NOT decide
-  "keep", which needs real traffic that meets the verdict policy's sample sizes and step 2 of FR-072.
+  "keep", which needs real traffic that meets the verdict policy's sample sizes and step 2 of FR-072. An observe-only feature and the
+  savings line remove no text: for them real traffic at step 1 (watched) is enough, and the sample sizes of a saving do not apply.
 - **FR-040**: Features that work on the same text MUST be scored in families, by what each adds to those already chosen.
 - **FR-041**: Each lab run MUST include planted features with known faults and one harmless one. If any planted fault is missed or the harmless one
   is flagged, the whole run is void.
@@ -562,7 +565,8 @@ only warn until they are `calibrated`. Whether a memory stop should act before t
 - **FR-046**: Only lab conversations that are made up may be used, stored or committed. No test may open a session transcript.
 - **FR-047**: The scorecard MUST NOT change the verdict policy, its version or its stored verdicts.
 - **FR-072**: Evidence from real use comes in three steps, and each row MUST say which one it has reached:
-  1. *Watched*: in observe mode, what the feature would have removed from real requests. This can end a feature (rule 3) but never keep one.
+  1. *Watched*: in observe mode, what the feature would have removed from real requests. This can end a feature (rule 3) but never keep a saver (FR-039: it
+     is enough for an observe-only feature and the savings line).
   2. *Tried*: in save mode, and only after the user agreed, features that passed rows 1 to 11 act in a share of new conversations chosen by
      chance, those with the largest watched effect first. The provider reports only the size of what was sent. So the removed text is counted on
      the user's computer, scaled by the provider's figure for the same request, and shown with the possible error. With an API key, a sample is

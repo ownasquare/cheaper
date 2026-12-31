@@ -344,10 +344,12 @@ def test_compared_is_named():
     assert "tried" in run(make())["reason"]
 
 
-@pytest.mark.parametrize("kind, feature", [("saver", "f1"), ("observer", "f1"), ("saver", "plugin_savings_line"),
-                                           ("saver", "cheaper")])
-@pytest.mark.parametrize("step", ["none", "watched", "nonsense"])
-def test_a_lab_only_or_watched_row_is_never_kept(kind, feature, step):
+@pytest.mark.parametrize("kind, feature, step", [
+    *[(kind, feature, step) for kind, feature in [("saver", "f1"), ("observer", "f1"), ("saver", "plugin_savings_line"),
+                                                  ("saver", "cheaper")] for step in ("none", "nonsense")],
+    ("saver", "f1", "watched"), ("saver", "cheaper", "watched"),
+])
+def test_a_lab_only_row_or_a_watched_saver_is_never_kept(kind, feature, step):
     row = put(make(kind=kind, feature=feature, evidence_step=step), 12, read_by=["a decision"])
     if feature == "cheaper":
         put(row, 5, idle_pct=0, busy_pct=0)
@@ -452,6 +454,27 @@ def test_a_read_and_light_observer_with_real_evidence_is_kept():
 def test_a_read_and_light_observer_from_the_lab_waits_without_an_end():
     got = run(observer(evidence_step="none", missing_from="2026-01-01"))
     assert (got["decision"], got["rule"], got["hold_until"]) == ("hold", 9, None)
+
+
+@pytest.mark.parametrize("step", ["watched", "tried", "compared"])
+def test_watching_is_enough_to_keep_a_row_that_removes_no_text(step):
+    savings_line = put(make(feature="plugin_savings_line", evidence_step=step), 12, "not_applicable", share_lo=None,
+                       share_hi=None)
+    for row in (observer(evidence_step=step), savings_line):
+        got = run(row)
+        assert (got["decision"], got["rule"], got["missing"]) == ("keep", 8, []), got["reason"]
+        assert step in got["reason"]
+
+
+def test_a_watched_observer_still_needs_its_reader_and_its_lightness():
+    assert run(observer(read_by=None, evidence_step="watched"))["decision"] == "hold"
+    assert run(put(observer(evidence_step="watched"), 7, has_store=None))["decision"] == "hold"
+
+
+def test_the_hold_of_a_lab_only_observer_asks_for_watching():
+    got = run(observer(evidence_step="none"))
+    assert got["missing"] == ["real use, evidence step watched or higher"]
+    assert "does not run" in got["reason"]
 
 
 def test_an_observer_that_is_not_light():

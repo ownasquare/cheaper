@@ -85,6 +85,11 @@ def _judge(sample: dict, table: dict) -> dict:
     return out
 
 
+def _keeps(bad: dict, level: int) -> bool:
+    """A bad minute keeps ``level`` only if a limit it is bad by could have caused that level."""
+    return any(highest >= level for highest, _over, _value in bad.values())
+
+
 def _row(samples: list) -> list:
     """The newest samples with no sleep and no step back of the clock between them."""
     start = len(samples) - 1
@@ -173,11 +178,13 @@ def step(sample: dict, level: int, history: dict) -> Tuple[int, Optional[dict]]:
             limit_id = max(rising, key=lambda i: bad[i][0])
             if level < min(bad[limit_id][0], WARN_HIGHEST):
                 return up(level + 1, limit_id, bad[limit_id][2])
+    if _keeps(bad, level):
         return level, None
 
     if level > 0 and not pressure and not (level == 3 and _restarts_held(events, now)):
         good = since[-need:]
-        if len(good) == need and not any(s.get("pressure") is True or _judge(s, table) for s in good):
+        if len(good) == need and not any(s.get("pressure") is True or _keeps(_judge(s, table), level)
+                                          for s in good):
             cause = _last(events, lambda e: e["from"] < e["to"])
             limit_id = cause["limit"] if cause else "restart"
             return done(_event(now, level, level - 1, limit_id, None, "auto", need))
