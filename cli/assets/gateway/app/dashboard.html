@@ -5383,7 +5383,8 @@ function plainReason(row) {
     var pause = spCanPause(v.p), chosen = v.p.selected.source === 'chosen';
     var off = pause && !v.p.enabled;
     // On: the profile in use. Off: the last choice, or none. Older gateway: only a stored choice looks selected.
-    var shown = off ? v.p.last : ((pause || chosen) ? v.selected : null);
+    var shown = off ? (v.p.last || 'balanced') :   // contract: no last choice means Balanced
+       ((pause || chosen) ? v.selected : null);
     if (!frozen) for (i = 0; i < ins.length; i++) ins[i].checked = ins[i].value === shown;
     var row = document.getElementById('spSwitchRow'), sw = document.getElementById('spOn');
     if (row) row.hidden = !pause;

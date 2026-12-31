@@ -381,3 +381,6 @@ was built without it.
 `cli/test/html.test.js`, `cli/test/ui_pattern.test.js`, `scripts/profiles_mutation_check.py`. No gateway code changed. The
 tests had not been run when this was committed (another thread runs all suites). The light, dark, phone and desktop visual
 check is not done yet.
+
+While the profile is off and no choice was ever made (`last` is null), the dashboard shows Balanced as
+selected, as the contract says. Found by a browser check on a sandbox gateway; the earlier build selected nothing.

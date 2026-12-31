@@ -116,7 +116,7 @@ test('profile dashboard: every real state is printed from the server strings, wi
     const p = FX[name].profile, d = driver([]);
     d.m.spRender(p);
     assert.strictEqual(d.box().hidden, false, name);
-    assert.deepStrictEqual(d.checked(), p.selected.source === 'chosen' ? [selected] : [], name);
+    assert.deepStrictEqual(d.checked(), p.enabled === false ? [p.last || 'balanced'] : (p.selected.source === 'chosen' ? [selected] : []), name);
     assert.deepStrictEqual(d.caps.map((c) => c.textContent), p.options.map((o) => o.caption), name);
     assert.ok(d.els.spStatus.innerHTML.startsWith(p.status.text), name);
     const apply = /data-sp-act="apply" data-sp-id="(\w+)"/.exec(d.els.spStatus.innerHTML);
@@ -167,7 +167,7 @@ test('profile dashboard: renderFeatures paints the control, and the list refresh
   d.m.renderFeatures({ features: [], profile: FX.applied_exact.profile });
   assert.deepStrictEqual(d.checked(), ['quality']);
   d.m.renderFeatures({ features: [], profile: FX.shipped_default.profile });
-  assert.deepStrictEqual(d.checked(), [], 'no stored choice: nothing looks selected');
+  assert.deepStrictEqual(d.checked(), ['balanced'], 'off with no stored choice shows Balanced');
   assert.strictEqual(d.box().innerHTML, '', 'the fieldset itself is never rewritten: only its radios, captions, status and popover are updated in place');
 });
 
@@ -282,7 +282,7 @@ test('profile dashboard: a refused change says why in words, re-reads the list, 
   assert.strictEqual(d.els.featuresAlert.textContent, 'That profile is not available.');
   assert.strictEqual(d.els.featuresAlert.hidden, false);
   assert.strictEqual(d.calls[1].path, '/api/v1/features');
-  assert.deepStrictEqual(d.checked(), [], 'back to the server: no stored choice');
+  assert.deepStrictEqual(d.checked(), ['balanced'], 'back to the server: off, no stored choice');
   const old = driver([{ ok: false, status: 400, json: { error: 'bad_json' } }, ok({ features: [], profile: undefined })]);
   old.m.spRender(FX.shipped_default.profile);
   old.m.initFeaturesUi();
@@ -298,7 +298,7 @@ test('profile dashboard: an unreachable gateway is said in words and leaves the 
   d.choose(2);
   await d.live()[0].fn();
   assert.match(d.els.featuresAlert.textContent, /could not be reached/);
-  assert.deepStrictEqual(d.checked(), [], 'back to the server: no stored choice');
+  assert.deepStrictEqual(d.checked(), ['balanced'], 'back to the server: off, no stored choice');
   assert.strictEqual(d.box().attrs['aria-busy'], 'false');
 });
 
