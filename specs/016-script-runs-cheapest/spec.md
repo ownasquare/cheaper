@@ -1,6 +1,6 @@
 # Feature Specification: Script runs on the cheapest model
 
-**Feature**: `016-script-runs-cheapest` | **Created**: 2026-12-29 | **Status**: Built (T001 to T007); reviewed at high effort, at max effort and by Fable 2026-12-30; plugin 0.5.46 installed and read back on the owner's Mac 2026-12-30 (T009 not finished); not accepted yet: SC-001 and the first half of SC-003 have no result, SC-008 is open (acceptance tests, desktop app, npm)
+**Feature**: `016-script-runs-cheapest` | **Created**: 2026-12-29 | **Status**: Built (T001 to T007); reviewed at high effort, at max effort and by Fable 2026-12-30; plugin 0.5.46 installed and read back on the owner's Mac 2026-12-30 (T009 not finished); not accepted yet: SC-001 and the first half of SC-003 have no result, SC-008 is open (desktop app, npm)
 **Input**: owner, 2026-12-29 (quoted under Why). Numbers and sources: [research.md](research.md).
 
 ## Who, what, when, where, how, why
@@ -187,6 +187,6 @@ Every task in [tasks.md](tasks.md) is ticked or listed as blocked with its owner
 - A plugin switched on or off for one project only: the standalone hook reads the user settings, so such a project can get two lines or none. Known limit.
 - A told session with a real model that is closed, switched off and resumed; the withdrawal was seen with a stand-in model only (T008).
 - A session with a real model whose requests go through the Cheaper gateway. With a stand-in model, both helper requests left a sandbox gateway on the Haiku tier.
-- The installed copy on the owner's Mac is plugin 0.5.46, the source version at the install. Not verified there: the clean-install acceptance tests (a remote run failed because the browser was missing on that machine; a rerun is queued, result unknown), the line in a real new session (the installed hook, called directly, gave it once), and that `code_sha` changed (the earlier value was not noted).
+- The installed copy on the owner's Mac is plugin 0.5.46, the source version at the install. The clean-install acceptance tests passed later, on a remote Mac from the source, not from the installed copy. Not verified there: the line in a real new session (the installed hook, called directly, gave it once), and that `code_sha` changed (the earlier value was not noted).
 - Whether another tool that reads Claude Code's settings file (Grok does) runs the plain-install hook and shows the instruction there.
 - The desktop app: the installed one is still 0.4.1, without this feature's readback; a new build is queued (T010). That the new one starts is `unverified`. The Linux CI runs on `dev` that were red on 2026-12-29 were green at `fe1d0755`; why they had been red was not looked into here.

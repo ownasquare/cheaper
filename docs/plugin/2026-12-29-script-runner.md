@@ -251,7 +251,7 @@ review wrote this table the installed plugin was 0.5.26; that state is in its ch
 | SC-005 | one instruction per session start, in all three install orders | plugin alone and plain alone seen once each with the real client; the two mixed orders by install tests through real hook processes | met by tests; the mixed orders not in a session |
 | SC-006 | the helper's first call under 50,000 input tokens | 6,622 to 6,637 with the body of 0.5.46; 6,264 and 6,275 with the body of 0.5.26 | met |
 | SC-007 | 0 changed lines in `app.py` and `router.py` | none, repeated at `c6f778ba` | met |
-| SC-008 | installed CLI, plugin, gateway and desktop app report the new version and the row | installed from `e5ba526b`: plugin 0.5.46, the row on in the gateway's features route and in the Features tab; no version readback of the CLI is recorded; the desktop app is still 0.4.1 | **open**: acceptance tests not passed (T009), desktop build queued (T010), npm waits on the owner (T011) |
+| SC-008 | installed CLI, plugin, gateway and desktop app report the new version and the row | installed from `e5ba526b`: plugin 0.5.46, the row on in the gateway's features route and in the Features tab; no version readback of the CLI is recorded; the desktop app is still 0.4.1 | **open**: two T009 readbacks missing, desktop app not rebuilt (T010), npm waits on the owner (T011) |
 
 The spec is accepted when each has a recorded result. SC-001 and the first half of SC-003 have none, and SC-008 is not
 complete: **not accepted yet.**
@@ -325,3 +325,11 @@ the source only: the copy installed from `e5ba526b` does not have it.
 
 Result at `6722ba89`, on a remote Mac: the six install, uninstall, freshness and store test files of this change, 132
 of 132 passed. The planted faults had not run when this was written.
+
+## Clean-install acceptance (T009), 2026-12-31
+
+`tests/e2e/acceptance` at `bacc2f25` (plugin 0.5.47, the M11 fix in it), on a remote Mac with the installed Google Chrome:
+9 passed, 0 failed, 15 skipped. The data and auth checks run in one of the four browser projects and skip in the other
+three, by design. It installs from the source tree into a throwaway home; it does not test the copy on the owner's Mac.
+An earlier run on that machine failed because the variable that picks Chrome did not reach it (`heavy-run --env` passes it).
+
