@@ -267,3 +267,9 @@ The notice now names the model and the day's token limit of the runs by itself. 
 
 Tests: `rule_guard.test.js`, `rule_watch.test.js`, gateway `test_features.py`. Still open items are at the end of
 `specs/014-rule-compaction/spec.md`.
+
+## Planted faults of T003, T010 and T014 (2026-12-30)
+
+`specs/014-rule-compaction/reviews/mutations.js` now holds them: sizes from the folder, the cache fields left out, a
+`CLAUDE.md` excluded with its sibling place empty, and the copy path written in a second step. Each turned its named
+test red in a single-test probe with the fault applied in memory; the full mutation run has not been repeated.

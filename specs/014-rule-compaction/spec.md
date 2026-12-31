@@ -145,7 +145,7 @@ So 014 as a product does not bring that session to one third by itself. The owne
 **Watching**
 - **FR-026** **What is seen.** A look compares path, size, time and, when one of those moved, the digest of: the user `CLAUDE.md`, every user rule file in subfolders too, the files of FR-019 for the starting project, and those of FR-020. Result per file: new, changed, gone, same. It is started at session start and by a `cheaper` command, at most once an hour, as one detached process at low priority. **No request, prompt or session waits for it.** A file saved within the last 10 minutes, or whose digest moved while it was being worked on, is left for the next look.
 - **FR-027** **Limits of the automatic run** (`proposed`, all of them): one run on the machine at a time and one model call at a time; at most 20 minutes for a run; at most 300,000 tokens in 24 hours, counted from what the replies report, with a file whose estimate does not fit left for the next day; a file is built at most once in 24 hours; nothing below 10,000 estimated tokens of rule text that can be swapped. A usage limit, no login, no network or a timeout: 1 hour, then 4, then 24; after three in a row it pauses for 7 days and says so. A file rejected at a digest is not tried again until its source changes. A build by hand ignores the wait but not the lock. Automatic runs use only the `claude` login the user already has, never another key.
-  - **As built (max and Fable reviews):** an automatic call gets only the variables that find the program and the stored login, the locale, the proxy and the certificates, so no key, token, address or provider variable; and none is made while the shell names another address or provider, or the user's or managed settings file gives `claude` another address, key, token, key helper, profile or provider. The provider's own address and the recorded loopback port of Cheaper's gateway are allowed. `status` says when this holds. A login in the system's key store is `unverified`.
+  - **As built (max and Fable reviews):** an automatic call gets only the variables that find the program and the stored login, the locale, the proxy and the certificates, so no key, token, address or provider variable; and none is made while the shell names another address or provider, or a user or managed settings file gives `claude` another address, key, token, key helper, profile or provider, or a federation profile is active in the user's Anthropic folder. It is asked again before each call, and a call reads no settings of the folder it runs in. The provider's own address and the recorded loopback port of Cheaper's gateway are allowed. `status` says when this holds. A login in the system's key store is `unverified`.
   - **As built (max review):** the self-check and the foreign-file check come before the first paid call; a passed copy of the same bytes is installed again without a call; a call without a usage line counts an estimate; a call that uses its whole time is that file's (`too_slow`), not the service's, and no file starts with less time left than one call may take.
   - **As built (Fable review):** no call starts with less time left than one call may take either, so the run's end cuts none. A build stopped there, or by the day's tokens, keeps its written copy; a later look makes only the calls that are left. It is not the file's build of the day.
 - **FR-028** **What it used is shown.** `status` lists the last runs with files, result, put-backs and tokens, and sets the tokens used so far beside the bytes saved for each session start. When a file has been rebuilt 3 times in 14 days, `status` says that it changes too often to pay and names `skip`.
@@ -247,14 +247,12 @@ Fixed: F1 to F6 and the order of the guard's line (F8), each with a test; the li
 both reviews (F9, [mutations](reviews/mutations.js)). Still open
 ([findings](reviews/fable-checklist.md)):
 
-- **F1**, what stays: a federation profile made active in the user's own Anthropic configuration folder ranks above the
-  stored login and is not looked for; a user whose only sign-in is a token variable or the desktop app gets no automatic
+- **F1**, what stays: an active federation profile now stops automatic runs, with the rest of the
+  [login review](reviews/login-env-checklist.md); a `user_oauth` profile does not; a user whose only sign-in is a token variable or the desktop app gets no automatic
   build (the run ends `unavailable` and pays nothing). Neither was tried with a real login.
 - **F8**, a pattern with `[abc]` or `!(a)` is read as plain text by the guard (`unverified` whether the program reads it
-  otherwise; changing it also changes how spec 013 matches). An uninstall that passed its idle check just before an
-  `install` by hand took the lock can remove the record while the settings are written, a window of milliseconds that
-  needs both typed at once. An `off` typed during an `install` by hand loses when an `off` was stored before it began,
-  since the store does not say when; the install's last line names what happens next.
+  otherwise; changing it also changes how spec 013 matches). Both
+  windows beside an `install` by hand (an uninstall, a second `off`) are closed.
 - **F4**, what stays: with the switch off, a deleted source is not dropped from the set until it is on again; the guard
   already leaves its place empty.
 - The fixes of this review were not tried with the real program.

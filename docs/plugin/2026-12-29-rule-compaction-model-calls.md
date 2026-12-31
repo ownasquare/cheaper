@@ -1,7 +1,7 @@
 # Rule compaction: model calls and the watch (spec 014, T013)
 
 Source: `cli/src/rule_writer.js`, `cli/src/rule_watch.js`, `cli/bin/cheaper.js`, `stores.json`.
-Tests: `cli/test/rule_writer.test.js`, `cli/test/rule_watch.test.js` (stand-in `claude` in
+Tests: `cli/test/rule_writer.test.js`, `cli/test/rule_watch.test.js`, `cli/test/rule_login_env.test.js` (stand-in `claude` in
 `cli/test/helpers/rule_models.js`; temporary homes; no real model call).
 
 ## Why
@@ -12,7 +12,7 @@ Until then the original loads in full.
 
 ## The calls (FR-006)
 
-`-p --safe-mode --tools "" --no-session-persistence --system-prompt ... --model ... --session-id <new>
+`-p --safe-mode --setting-sources user --tools "" --no-session-persistence --system-prompt ... --model ... --session-id <new>
 --output-format stream-json --verbose --json-schema ...`, input on stdin, `CHEAPER_RULE_COMPACT_CHILD=1` in the
 environment. The writer gets `writer.md`, `numbered.txt` and `word-for-word.json`; the reviewer gets
 `reviewer.md` only. The program sets each run's id, model and the judged copy's digest. A second
@@ -45,21 +45,41 @@ A build by hand inherits the user's environment as typed. An automatic run uses 
   families were left out, and a token variable of another family went with the call. A login that exists only as a
   variable, as on a build server, is left out too: the run ends as `unavailable`, waits and pays nothing.
 - No call is made (`another_account`; `status` says why, naming the file and the key, never a value) when
-  (`otherAccount()`): the shell names another address or switches the provider; the user's or the managed settings
-  file gives `claude` another address, key, token, key helper or provider in `env` or `apiKeyHelper` (this includes
-  `CLAUDE_CODE_OAUTH_*`, a named profile and the federation variables, which the program ranks above the stored
-  login); or such a file cannot be read.
+  (`otherAccount()`):
+  - the shell names another address or switches the provider;
+  - a settings file gives `claude` another address, key, token, profile or provider in `env`. Of the `ANTHROPIC_*` names
+    only those that choose a model or a log are let through, so a leftover provider variable stops automatic builds too;
+  - a settings file has `apiKeyHelper`, `customHeadersHelper`, `forceLoginGatewayUrl`, `inferenceIdpOidc`, or
+    `forceLoginMethod` set to `gateway`;
+  - a federation profile is active in the user's Anthropic folder (`~/.config/anthropic`: the name in `active_config`, else
+    `default`), or that profile cannot be judged: unreadable, another type, another address. Only those two files are read,
+    never `credentials/`. The caller's `ANTHROPIC_PROFILE` and `ANTHROPIC_CONFIG_DIR` do not count: the call does not get them;
+  - or one of these files cannot be read.
+- The settings files asked: the user's, `remote-settings.json` beside it (what the account's server sent; the name is read
+  from the program, not from its documentation), the managed file, `managed-settings.d/*.json` beside that, and on a Mac
+  the device profile of the machine and of the user (read through `plutil`).
+- It is asked before the run and again before each call. A setup that changed in between ends the run as `unfinished`: the
+  written copy is kept and nothing more is paid.
+- `--setting-sources user`: a call runs in the system's temporary folder, and the program applies a `.claude/settings.json`
+  or `settings.local.json` it finds in its folder, with `--safe-mode` too. That folder can be shared with other users.
 - Allowed as an address: none, the provider's, and `127.0.0.1` or `localhost` with a port that Cheaper recorded for
   its own gateway (`cheaper connect` writes that address into the settings file).
 - `cheaper rules compact build` is not held back: typing it is the choice of that setup.
-- Not closed: a federation profile made active in the user's own Anthropic configuration folder (`~/.config/anthropic`)
-  ranks above the stored login, per the program's page on authentication; that folder is not read.
-- `unverified`: a login held in the system's key store, a sign-in that exists in the desktop app only, an
-  `apiKeyHelper` set anywhere else than the two files read, and a Cheaper gateway that was itself configured to forward
-  to another host.
+- Not closed: a `user_oauth` profile. It ranks below a login that works, but per the program's page a request can use it
+  once that login has ended, and it can belong to another organization. The two files do not say whether the user's own
+  sign-in or another tool wrote it, so refusing it would also stop users whose only sign-in it is. A sign-in at a company
+  gateway made in the program itself is not seen either: it is kept with the credentials, which are not read.
+- `unverified`: a login held in the system's key store, a sign-in that exists in the desktop app only, settings the server
+  sends for the first time during a call, a `claude` on the `PATH` that is a script of the user's, and a Cheaper gateway
+  that was itself configured to forward to another host. The proxy and certificate variables are passed on by design.
+- Seen with the real program (2.1.346, invented values, throwaway homes, a local server, no way out): settings in the folder
+  of a call sent the request to the other host, and with `--setting-sources user` did not; a federation profile, as
+  `default` or made active, exchanged its token and sent the request to its own address; an `active_config` that names a
+  missing profile used none.
 - Seen with the real program (2.1.346 and 2.1.358, invented logins, throwaway homes, nothing left the machine): before
   the change a run started as the automatic one is made requests to the other host; after it, none.
-- Tests: `rule_watch.test.js`, "another address or key" and "Cheaper's own gateway"; "no API key or token" and "no variable it does not need".
+- Tests: `rule_watch.test.js`, "another address or key" and "Cheaper's own gateway"; "no API key or token" and "no variable it does not
+  need". `rule_login_env.test.js`: profiles, the other settings files and keys, a change during a run.
 
 ## The look and the run (FR-026 to FR-028)
 
@@ -181,3 +201,8 @@ Tests: `rule_watch.test.js`, `rule_writer.test.js`. Whether a large real file ne
 Correction (2026-12-30, found by the M4 test on its first run): the settings-file check did not match the plain name
 `ANTHROPIC_BASE_URL`, only `ANTHROPIC_<NAME>_BASE_URL`. So an address set in `settings.json` or managed settings did
 not stop an automatic run between the M4 commit and this one. It does now.
+
+## A loaded source that can no longer have a copy (M17, 2026-12-30)
+
+A source that gains an `@` import of an existing file, or passes 256 KB, leaves the set at the next look: its exclusion
+and its place go, so the original loads again, alone. `cli/test/rule_compact_open.test.js` holds both cases.

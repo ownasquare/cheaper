@@ -288,6 +288,11 @@ function uninstallRuleCompact({ turnOff } = {}) {
     const record = path.join(root, 'manifest.json');
     const places = path.join(claudeDir, 'rules', 'cheaper-compact');
     found = found || fs.existsSync(root) || fs.existsSync(places);
+    // The mark of an install by hand goes before the lock is asked for: an install that takes the lock after that finds
+    // no mark and writes nothing, and one that already holds it is seen by `idle`.
+    let marks = [];
+    try { marks = fs.readdirSync(root).filter((n) => n.startsWith('.installing-')); } catch { /* absent */ }
+    for (const n of marks) removePath(path.join(root, n));
     if (!RC.idle({ claudeDir })) throw new Error(`rule-compact -> another process is writing in ${claudeDir}; try again.`);
     const lost = RC.lost({ claudeDir });
     if (turnOff || lost || fs.existsSync(record)) {
