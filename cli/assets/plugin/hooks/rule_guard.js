@@ -360,15 +360,16 @@ function run({ configDir, env = process.env, managedFile = MANAGED } = {}) {
     noteWritten(root, key, sha(wanted));
     if (!put(entry.folder ? path.dirname(place) : root, place, wanted)) result.unwritable.push(entry.path);
   }
+  // The line is cut at LINE_MAX, so what the model has to read now comes first.
   const parts = [];
-  if (edited.length) parts.push(`an edit made in a copy was set aside, nothing is lost and the user decides where it goes: ${listed(edited)}`);
   if (copyLeftOut.length) {
     const all = copyLeftOut.length > 3 ? ` (every source is named in ${path.join(root, 'manifest.json')})` : '';
     parts.push(`these rules apply but their copies are left out, read these files now: ${listed(copyLeftOut)}${all}`);
   }
-  if (goneNames.length) parts.push(`no longer there, nothing loads for: ${listed(goneNames)}`);
   if (result.unwritable.length) parts.push(`a rule could not be written, read this now: ${listed(result.unwritable)}`);
   if (result.unread.length) parts.push(`cannot be read: ${listed(result.unread)}`);
+  if (edited.length) parts.push(`an edit made in a copy was set aside, nothing is lost and the user decides where it goes: ${listed(edited)}`);
+  if (goneNames.length) parts.push(`no longer there, nothing loads for: ${listed(goneNames)}`);
   if (byHand) parts.push('a settings entry was removed by hand, so the full rules are used');
   if (excluded.length) parts.push(`in this project these rules do not apply, although they loaded: ${excluded.join(', ')}`);
   if (result.fellBack.length) parts.push(`changed since checked, full text used: ${listed(result.fellBack)}`);

@@ -366,6 +366,20 @@ test('a setting that leaves out only the copy names the original to read now', (
   assert.match(c.run({ CLAUDE_PROJECT_DIR: project('settings.json', []) }).line, /read these files now/);
 });
 
+// F8: the line is cut, so the files to read now stand before the list of set-aside edits.
+test('long set-aside paths do not push the files to read now out of the line', () => {
+  const names = ['one', 'two', 'three'].map((n) => `rules/${n}-${'long-name-'.repeat(8)}`);
+  const c = setup(Object.fromEntries(['CLAUDE', ...names].map((key) => [key, [ORIGINAL, SHORT]])));
+  for (const key of names) fs.appendFileSync(c.at[key].place, 'My new rule.\n');
+  write(c.settings.file, JSON.stringify({
+    claudeMdExcludes: [...c.settings.paths, `${path.join(c.cfg, 'rules', 'cheaper-compact')}/CLAUDE.md`],
+    hooks: { SessionStart: [{ hooks: [{ type: 'command', command: c.settings.hook }] }] },
+  }));
+  const { line } = c.run({ CLAUDE_PROJECT_DIR: c.cfg });
+  assert.ok(line.includes(`read these files now: ${c.at.CLAUDE.source}`), line);
+  assert.match(line, /an edit made in a copy was set aside/);
+});
+
 test('an edit made in a copy is kept, said, and survives a restore (FR-014)', () => {
   const G = require('../assets/plugin/hooks/rule_guard');
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'rule-edit-'));

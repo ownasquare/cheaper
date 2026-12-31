@@ -103,3 +103,6 @@ The hook entry ends in `|| echo`, which speaks only when the guard fails. With `
 still there, the hook ended well and said nothing, so an edited source went unnoticed until a look. Run as the hook, a
 guard with no record beside it now prints the sentence of the `echo` (`notRun()`, used for both). The function `run()`
 still says nothing without a record: the CLI calls it. Test: `rule_watch.test.js`, "with its record gone".
+
+The guard's line is cut at 600 characters, so the parts that name files to read now stand before the list of set-aside
+edits (Fable review F8). Test: `rule_guard.test.js`, "do not push the files to read now out".
