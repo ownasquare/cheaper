@@ -17,7 +17,7 @@ whatever it finds lost comes back in the original words. A person or any agent c
 
 The folder is `~/.cheaper/rule-compact/<build id>/`: `source.md`, `numbered.txt`, `copy.md`, `ledger.json`,
 `writer.json`, `writer.md`, `word-for-word.json`, `reviewer.md`, `judgement.json`, `meta.json`. It holds the user's
-rule text and stays on the user's machine. Removing old folders (14 days, FR-025) is not done here.
+rule text and stays on the user's machine. Removing old folders (14 days, FR-025) is `stores.js` `prune`: a work folder goes whole, judged by its newest file, so one in use keeps every file (M21; `cli/test/rule_compact_open.test.js`).
 
 ## The two instruction texts
 
