@@ -72,3 +72,16 @@ The line `off` leaves for a day now goes at the next look or `cheaper` command a
 
 `uninstall rule-compact` removes only what Cheaper writes in `<config>/cheaper-rules/`; a file of the user's own keeps
 the folder (max review M21). Test: `rule_compact_uninstall.test.js`.
+
+## Two windows beside an install by hand (Fable review F8, 2026-12-30)
+
+- An uninstall that had asked for the lock just before an `install <work folder>` took it could remove the record while
+  the install wrote the settings. The uninstall now removes the install's mark (`.installing-<pid>`) before it asks. An
+  install checks the mark first thing under the lock: it either holds the lock already, and the uninstall says "try
+  again", or finds no mark and writes nothing.
+- An `off` typed during an install by hand lost when an `off` was already stored, because the install takes a stored `off`
+  back. The install now notes the store file as it starts and compares it under the lock. Every write makes a new file, so
+  an `off` written meanwhile wins and the command says to run it again. The store does not say which switch was written:
+  another switch changed in those seconds, with rule compaction off, stops the install too.
+- Source: `uninstall.js`, `checkedInstall()` in `rule_compact.js`. Tests: `rule_compact_ends.test.js`, "takes the mark of an
+  install by hand away"; `rule_compact_install.test.js`, "typed during an install by hand wins". Two faults in `mutations.js`.

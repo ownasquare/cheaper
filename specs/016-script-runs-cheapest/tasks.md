@@ -84,11 +84,13 @@
 | SC-001 to SC-006 | T008 | SC-007 | T007 |
 | SC-008 | T009, T010, T011 | | |
 
-## Where each task stands (2026-12-30, Fable review)
+## Where each task stands (2026-12-30, Fable review; brought up to date the same day after the install of plugin 0.5.46)
 
 A box is ticked only where the feature doc or CI shows everything its task asks, the planted faults included. "CI" is
 the run at `fe175fcd` (plugin 0.5.35): every step ran and passed, and the tests of this feature were read by name. Detail:
-[reviews/fable-checklist.md](reviews/fable-checklist.md).
+[reviews/fable-checklist.md](reviews/fable-checklist.md). T008 and T009 rest on the last two sections of the feature
+doc, "Install from `e5ba526b`" and "Checks after the install". Of the max review's findings, M12 is fixed; M11
+(`install.js`) and M16 (`thrift.js`, spec 012) are not. Both are older than this feature and belong to no task here.
 
 | Task | Stands | Why |
 |---|---|---|
@@ -97,6 +99,7 @@ the run at `fe175fcd` (plugin 0.5.35): every step ran and passed, and the tests 
 | T003 | done | Version, digest and texts landed; `inject_tagline.test.js` and `loss_policy_text.test.js` pass in CI on the merged tree. |
 | T006 | done | Whole CLI, gateway and browser suites passed in CI on one merged commit; nothing red was left to compare with a baseline. |
 | T007 | done | No commit since the first of this spec touches the three files; the control path lists `features.py`. |
-| T008 | open | No result for SC-001 and half of SC-003; no command longer than ten minutes; no run of the agent's body since 0.5.32 as its own file; no session with a real model after a plain install. |
-| T009 | open again | Done at `c273741d` with plugin 0.5.26. That is still the installed version, and the source has every fix of the max review since. Repeat from the final commit. |
-| T010, T011 | open | Not judged by this review; T011 waits on the owner. |
+| T008 | open | Done since the review, with the body of plugin 0.5.46 and the helper named by hand: a passing run, one with 3 planted failures, a log readback, and a command of eleven minutes (first `UNKNOWN` with the log path, never `PASS`; the true result once it ended). Missing: SC-001 and the first half of SC-003 (no live model run in which a session chooses was possible); a real model after a plain install; a told session closed, switched off and resumed with a real model. |
+| T009 | open | Installed from `e5ba526b`; read back: plugin 0.5.46 as in the source, `script_runner` on in the features route, `cheaper doctor` 0 failing, screenshots opened, the line once from the installed hook called directly. Missing: the acceptance tests have not passed (a remote run failed because the browser was missing there; a rerun is queued, result unknown); the line in a real new session; a changed `code_sha` (the earlier value was not noted). |
+| T010 | open | The installed desktop app is still 0.4.1; its build is queued. No readback yet. |
+| T011 | blocked: owner | Waits on the owner's go-ahead to publish and a login or token. |

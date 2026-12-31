@@ -60,6 +60,10 @@ const LIST = [
   ['M19 an uninstall does not say that `off` was not stored', 'cli/src/uninstall.js', [["${unstored ? '; NOT stored as off: ' + unstored : ''}", '']], [t('rule_compact_open')]],
   ['M17 a source that no copy can stand in for stays in the set', A, [['folderBroken(x.p, s) || unfit(s))', 'folderBroken(x.p, s))']], [t('rule_compact_open')]],
   ['FR-008 an added variable name is let through', L, [["add('variable_invented', at);", '{}']], [t('rule_compact_open')]],
+  ['T003 sizes are taken from the folder', C, [['const files = (loaded ? loaded.files : diskFiles(p)).map(', 'const files = diskFiles(p).map(']], [t('rule_compact')]],
+  ['T003 the cache fields are left out', C, [[' + (u.cache_creation_input_tokens || 0) + (u.cache_read_input_tokens || 0);', ';']], [t('rule_compact')]],
+  ['T010 a CLAUDE.md is excluded with its sibling place empty', C, [["putFile(place, item.copy, item.folder ? undefined : at.root);", "if (!item.folder) putFile(place, item.copy, at.root);"], ['if (sha(fs.readFileSync(place)) !== sha(item.copy) || ', 'if ((!item.folder && sha(fs.readFileSync(place)) !== sha(item.copy)) || ']], [t('rule_compact_folder')]],
+  ['T014 the copy path is written in a second step', 'cli/src/rule_diet.js', [['  return core.reconcile(p, DIET, entry, wanted, (x) => {', '  core.reconcile(p, DIET, entry, wanted.filter((x) => !x.copy), () => false, persist);\n  return core.reconcile(p, DIET, entry, wanted, (x) => {']], [t('rule_diet_apply')]],
   ['E6 an active federation profile is let through', R, [['const profile = otherProfile(home, known);', 'const profile = null;']], [t('rule_login_env')]],
   ['E2 a call reads the settings of its folder', R, [["'--setting-sources', 'user', ", '']], [t('rule_login_env'), t('rule_writer')]],
   ['E5 a drop-in settings file is not read', R, [["...names.filter((n) => n.endsWith('.json')).map((n) => path.join(dropIns, n))", '']], [t('rule_login_env')]],
@@ -68,6 +72,9 @@ const LIST = [
   ['E3 a sign-in address in the settings is let through', R, [['|CLAUDE_CODE_(CUSTOM_OAUTH_URL|PROVIDER_MANAGED_BY_HOST)', '']], [t('rule_login_env')]],
   ['E8 a profile named off counts as none', R, [['/_USE_|_MANAGED_BY_/.test(name) && ', '']], [t('rule_login_env')]],
   ['E9 a setup changed during a run is not seen', R, [['const elsewhere = o.elsewhere && o.elsewhere();', 'const elsewhere = null;']], [t('rule_login_env')]],
+  ['F8 an uninstall leaves the mark of an install', 'cli/src/uninstall.js', [['for (const n of marks) removePath(path.join(root, n));', '']], [t('rule_compact_ends')]],
+  ['F8 a second off during an install is lost', C, [['if (offBefore && storedOff(p) && storeStamp(p) !== storeBefore) {', 'if (false) {']], [t('rule_compact_install')]],
+  ['T008 status says an installed source can be swapped', C, [["f.installed ? '  swapped: a copy of it is installed' : '  can be swapped'", "'  can be swapped'"]], [t('rule_compact_open')]],
 ];
 
 const run = (files) => {

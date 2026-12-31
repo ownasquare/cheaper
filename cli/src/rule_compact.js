@@ -232,9 +232,13 @@ function status(opts) {
   const ctx = {
     ...exclusionsOf(p, o, manifest.paths), record: manifest, places: placesOf(p, manifest.sources), folderSwap: folderSwapOf(o),
   };
+  const installed = new Set(Object.values(manifest.sources).map((s) => s && s.path));
   const files = (loaded ? loaded.files : diskFiles(p)).map((f) => {
     const reason = refusal(p, f.path, ctx);
-    return { path: f.path, type: f.type, bytes: f.bytes, tokens: estTokens(f.chars), swappable: !reason, reason: reason || undefined };
+    return {
+      path: f.path, type: f.type, bytes: f.bytes, tokens: estTokens(f.chars), swappable: !reason, reason: reason || undefined,
+      installed: installed.has(f.path) || undefined,
+    };
   });
   const sum = (list) => list.reduce((n, f) => n + f.bytes, 0);
   let source = 0;
@@ -1183,6 +1187,7 @@ async function install(dir, opts) {
   const why = installRefusal(p, m, item, o);
   if (why) return fail(why);
   const offBefore = storedOff(p);
+  const storeBefore = storeStamp(p);
   // The self-check takes time. An uninstall meanwhile removes this folder, and the marker with it: then nothing is
   // written back. It covers a work folder that stands outside ~/.cheaper too.
   const at = layout(p);
@@ -1190,13 +1195,15 @@ async function install(dir, opts) {
   fs.mkdirSync(at.root, { recursive: true, mode: 0o700 });
   fs.writeFileSync(marker, '');
   try {
-    return await checkedInstall(p, o, m, item, marker, offBefore);
+    return await checkedInstall(p, o, m, item, marker, offBefore, storeBefore);
   } finally {
     fs.rmSync(marker, { force: true });
     cleanRoot(p);
   }
 }
 
+// Every write of the store makes a new file, also one that stores the same choice again.
+const storeStamp = (p) => { try { const s = fs.statSync(p.features); return `${s.ino} ${s.mtimeMs} ${s.size}`; } catch { return ''; } };
 const storedOff = (p) => ((readStore(p).doc || {}).overrides || {}).rule_compact === 'off';
 
 const SWITCHED_OFF = 'rule compaction is off here (your stored choice, CHEAPER_RULE_COMPACT or the Quality profile); '
@@ -1219,7 +1226,7 @@ function keepOn(p, o) {
   return SWITCHED_OFF;
 }
 
-async function checkedInstall(p, o, m, item, marker, offBefore) {
+async function checkedInstall(p, o, m, item, marker, offBefore, storeBefore) {
   const fail = (reason, extra) => ({ ok: false, reason, ...extra });
   const check = await selfCheck(p, o, [...new Set([...((m && m.checkedVersions) || []), ...(o.checked || [])])]);
   if (check.result === 'failed') {
@@ -1235,6 +1242,11 @@ async function checkedInstall(p, o, m, item, marker, offBefore) {
     const choose = o.choose !== false;
     // Whoever started it: an `off` typed since then wins.
     if (!offBefore && storedOff(p)) return fail('the switch was turned off', { stopped: true });
+    // An `off` from before the command is taken back by it, but not one written again meanwhile. The store does not say
+    // which switch was written, so any write during the install counts.
+    if (offBefore && storedOff(p) && storeStamp(p) !== storeBefore) {
+      return fail('the feature choices were written during the install and rule compaction is off in them; nothing was installed, run it again to install', { stopped: true });
+    }
     if (!choose && now && !now.bad && removedByHand(now)) return { handRemoved: true };
     const again = installRefusal(p, now, item, o) || (choose ? keepOn(p, o) : null);
     if (again) return fail(again);
@@ -1255,7 +1267,7 @@ function renderStatus(s) {
     + (s.session ? ' (' + s.session + ')' : ''))];
   for (const f of s.files) {
     out.push(`    ${f.path}  ${f.bytes} bytes (measured), ~${f.tokens} tokens (estimated)`
-      + (f.reason ? c.dim('  not swapped: ' + f.reason) : c.green('  can be swapped')));
+      + (f.reason ? c.dim('  not swapped: ' + f.reason) : c.green(f.installed ? '  swapped: a copy of it is installed' : '  can be swapped')));
   }
   out.push(`  ${s.loadedBytes === null ? 'listed on disk' : 'loaded'} ${s.listedBytes} bytes (measured); can be swapped ${s.swappableBytes} bytes`);
   if (s.ratio === null) out.push('  no copy is loaded, so there is no ratio');

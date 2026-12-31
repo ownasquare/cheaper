@@ -242,6 +242,10 @@ Numbered F1 to F7; the max pass's are M1 to M16. "Fixed" means in this pass.
   - Not fixed here: an install replaces the hook under every running session of that Mac, and `dev` was red when this
     was written (F7), so there was no verified commit to install from. Fix: repeat T009 from the final commit and write
     the new readback into the feature doc.
+  - **Note, 2026-12-30, after this pass:** the old copy is replaced. Plugin 0.5.46 was installed from `e5ba526b` and read
+    back as the source version; the installed agent file and `script_rule.js` are byte for byte the source's (feature doc,
+    last two sections). T009 itself stays open: its acceptance tests have not passed (a remote run lacked the browser; a
+    rerun is queued, result unknown).
 - **F2 (P3), fixed in the documents.** No single place says where each success criterion stands, which the acceptance
   line needs. The feature doc called SC-004 "not measured" in one section and showed it seen in a later one; "this
   covers SC-002 and SC-006" did not say that the agent's body was the one of 0.5.26; and four lines under the spec's

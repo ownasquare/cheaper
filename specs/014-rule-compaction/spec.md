@@ -251,10 +251,8 @@ both reviews (F9, [mutations](reviews/mutations.js)). Still open
   [login review](reviews/login-env-checklist.md); a `user_oauth` profile does not; a user whose only sign-in is a token variable or the desktop app gets no automatic
   build (the run ends `unavailable` and pays nothing). Neither was tried with a real login.
 - **F8**, a pattern with `[abc]` or `!(a)` is read as plain text by the guard (`unverified` whether the program reads it
-  otherwise; changing it also changes how spec 013 matches). An uninstall that passed its idle check just before an
-  `install` by hand took the lock can remove the record while the settings are written, a window of milliseconds that
-  needs both typed at once. An `off` typed during an `install` by hand loses when an `off` was stored before it began,
-  since the store does not say when; the install's last line names what happens next.
+  otherwise; changing it also changes how spec 013 matches). Both
+  windows beside an `install` by hand (an uninstall, a second `off`) are closed.
 - **F4**, what stays: with the switch off, a deleted source is not dropped from the set until it is on again; the guard
   already leaves its place empty.
 - The fixes of this review were not tried with the real program.
