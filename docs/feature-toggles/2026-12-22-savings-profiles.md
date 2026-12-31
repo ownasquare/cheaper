@@ -331,7 +331,8 @@ fit.
 **Patch A7** ([app-seams-a7.patch](../routing/app-seams-a7.patch), `app.py`, for its owner): the route takes `enabled`, and a
 refused `on` for a feature that failed safety answers 409 with the sentence in `message`
 ([safety lock](2026-12-30-safety-lock.md)). Until it is applied, `{"enabled": ...}` answers 400 `bad_json` while the listing
-already has the new fields, and `cheaper profile on|off` says the gateway cannot do it yet. The four `@a7` tests in
+already has the new fields, and `cheaper profile on|off` says the gateway cannot do it yet. A body with both keys is also
+not refused until then: the route applies the `profile` one. The three `@a7` tests (six cases) in
 `test_profiles_api.py` skip on a tree without it; `CHEAPER_REQUIRE_SEAMS=1` turns the skips off.
 
 **Proof.** Tests: the T073 blocks in `test_profiles_store.py`, `test_profiles_api.py`, `test_profile_transitions.py` and
