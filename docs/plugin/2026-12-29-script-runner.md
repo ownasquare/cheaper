@@ -322,3 +322,6 @@ removal: plain install, plugin install and uninstall (`uninstall.js` calls `dewi
 `cli/test/script_rule_install.test.js`, "a command of the person's own inside one of Cheaper's entries stays". It is in
 the source only: the copy installed from `e5ba526b` does not have it.
 
+
+Result at `6722ba89`, on a remote Mac: the six install, uninstall, freshness and store test files of this change, 132
+of 132 passed. The planted faults had not run when this was written.
