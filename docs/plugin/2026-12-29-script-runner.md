@@ -239,19 +239,22 @@ agent. The test's assertions were tried outside the test runner, red before the 
 
 ### Where each success criterion stands
 
+Brought up to date 2026-12-30, after the install of plugin 0.5.46 (the last two sections of this document). When the Fable
+review wrote this table the installed plugin was 0.5.26; that state is in its checklist.
+
 | | Asked | Result | Stands |
 |---|---|---|---|
-| SC-001 | 3 of 3 live runs go to the helper, on the Haiku tier | none: with a stand-in model the hand-off reaches the helper on the Haiku tier, but nothing chose | **open** (T008) |
-| SC-002 | 3 of 3 planted failures named, `git status --porcelain` unchanged | 3 of 3 and an empty status, agent named by hand, body of 0.5.26; one run with the steps of 0.5.32 handed over as rules, 3 of 3 | met for the old body; **open** for the body that ships, as its own file (T008, after F1) |
+| SC-001 | 3 of 3 live runs go to the helper, on the Haiku tier | none: with a stand-in model the hand-off reaches the helper on the Haiku tier, and by name the helper runs on Haiku, but no session chose it; no live model run was possible | **open** (T008) |
+| SC-002 | 3 of 3 planted failures named, `git status --porcelain` unchanged | 3 of 3 and an empty status with the body of 0.5.46, agent named by hand; the same earlier with the body of 0.5.26 | met, with the agent named by hand |
 | SC-003 | off: 0 of 3 use the helper; hook output as without the feature | first half none; second half held by tests in CI, for starts and prompts | **half open** (T008) |
 | SC-004 | one withdrawal at the next prompt, then nothing | seen with the real client and a stand-in model, plugin and plain install | met |
 | SC-005 | one instruction per session start, in all three install orders | plugin alone and plain alone seen once each with the real client; the two mixed orders by install tests through real hook processes | met by tests; the mixed orders not in a session |
-| SC-006 | the helper's first call under 50,000 input tokens | 6,264 and 6,275 with the body of 0.5.26; the body has grown by 1,130 bytes since | met; not measured again |
+| SC-006 | the helper's first call under 50,000 input tokens | 6,622 to 6,637 with the body of 0.5.46; 6,264 and 6,275 with the body of 0.5.26 | met |
 | SC-007 | 0 changed lines in `app.py` and `router.py` | none, repeated at `c6f778ba` | met |
-| SC-008 | installed CLI, plugin, gateway and desktop app report the new version and the row | read back at `c273741d`, plugin 0.5.26; still 0.5.26 today | **out of date** (F1); desktop and npm open (T010, T011) |
+| SC-008 | installed CLI, plugin, gateway and desktop app report the new version and the row | installed from `e5ba526b`: plugin 0.5.46, the row on in the gateway's features route and in the Features tab; no version readback of the CLI is recorded; the desktop app is still 0.4.1 | **open**: acceptance tests not passed (T009), desktop build queued (T010), npm waits on the owner (T011) |
 
-The spec is accepted when each has a recorded result. SC-001 and the first half of SC-003 have none: **not accepted
-yet.**
+The spec is accepted when each has a recorded result. SC-001 and the first half of SC-003 have none, and SC-008 is not
+complete: **not accepted yet.**
 
 **Not verified by this review:** the registry's side of the two odd features files (read in `features.py`, not run);
 the old-plugin case of Limits (read in `install.js` and `script_rule.js`, not run); whether a `cd` in front of a command
@@ -304,7 +307,8 @@ Still open for T009: the acceptance tests (`tests/e2e/acceptance`) and the line 
   A tool hook told the helper to hand the run on; it said so and ran the command itself.
 - **A command of eleven minutes** (`node suite.js fail 660`, by name): the helper's first answer was `UNKNOWN`, the run had
   not ended, with the log path and no counts; never `PASS`. Each of its waits moved to the background after three minutes.
-  The run was not killed.
+  The run was not killed. When it ended the helper replaced that answer with the true one: `FAIL`, exit 1, 217 and 3,
+  all 3 planted names.
 
 One open point of spec 014, recorded at the coordinator's request and not checked here: a profile stored in the
 Anthropic config folder is still not blocked for automatic runs. `rule_compact` stays off.
