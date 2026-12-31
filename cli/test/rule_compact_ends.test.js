@@ -137,3 +137,20 @@ test('dropping the last source restores everything, the hook included', async ()
   assert.strictEqual(fs.existsSync(path.join(w.claude, 'cheaper-rules', 'manifest.json')), false);
   assert.deepStrictEqual(JSON.parse(read(w.settings)), { theme: 'dark' });
 });
+
+test('an uninstall takes the mark of an install by hand away before it asks for the lock', async () => {
+  const w = await loaded();
+  const root = path.join(w.claude, 'cheaper-rules');
+  put(path.join(root, '.installing-1'), '');
+  const src = path.join(__dirname, '..', 'src');
+  // What the uninstall's question about the lock finds: an install that takes the lock right after it sees the same.
+  const code = `const RC = require(${JSON.stringify(path.join(src, 'rule_compact'))}); const idle = RC.idle;`
+    + "RC.idle = (o) => { console.log('marks', require('fs').readdirSync(o.claudeDir + '/cheaper-rules').filter((n) => n.startsWith('.installing-')).length); return idle(o); };"
+    + `require(${JSON.stringify(path.join(src, 'uninstall'))}).run(['rule-compact']);`;
+  const env = { PATH: '/usr/bin:/bin', HOME: w.home, USERPROFILE: w.home, CLAUDE_CONFIG_DIR: w.claude };
+  const r = spawnSync(process.execPath, ['-e', code], { env, cwd: w.home, encoding: 'utf8', timeout: 60000 });
+  assert.strictEqual(r.status, 0, r.stdout + r.stderr);
+  assert.match(r.stdout, /marks 0/);
+  assert.doesNotMatch(r.stdout, /marks [1-9]/);
+  assert.deepStrictEqual(excludes(w), []);
+});

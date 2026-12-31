@@ -68,6 +68,8 @@ const LIST = [
   ['E3 a sign-in address in the settings is let through', R, [['|CLAUDE_CODE_(CUSTOM_OAUTH_URL|PROVIDER_MANAGED_BY_HOST)', '']], [t('rule_login_env')]],
   ['E8 a profile named off counts as none', R, [['/_USE_|_MANAGED_BY_/.test(name) && ', '']], [t('rule_login_env')]],
   ['E9 a setup changed during a run is not seen', R, [['const elsewhere = o.elsewhere && o.elsewhere();', 'const elsewhere = null;']], [t('rule_login_env')]],
+  ['F8 an uninstall leaves the mark of an install', 'cli/src/uninstall.js', [['for (const n of marks) removePath(path.join(root, n));', '']], [t('rule_compact_ends')]],
+  ['F8 a second off during an install is lost', C, [['if (offBefore && storedOff(p) && storeStamp(p) !== storeBefore) {', 'if (false) {']], [t('rule_compact_install')]],
 ];
 
 const run = (files) => {

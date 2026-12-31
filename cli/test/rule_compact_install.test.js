@@ -442,3 +442,21 @@ test('off typed during the self-check of an install by hand wins', async () => {
   assert.match(r.reason, /switch(ed)? (was turned )?off/);
   assert.strictEqual(read(w.settings), SETTINGS);
 });
+
+test('an `off` typed during an install by hand wins, also when an `off` was stored before (FR-002)', async () => {
+  for (const again of [false, true]) {
+    const w = world();
+    const features = path.join(w.home, '.cheaper', 'features.json');
+    const off = JSON.stringify({ version: 1, overrides: { rule_compact: 'off' } });
+    put(features, off);
+    const claude = standIn(w, 'ok');
+    // As a command writes it: a new file in the place of the old one.
+    if (again) put(claude, read(claude).replace("const dir = process.env.CLAUDE_CONFIG_DIR;", `const dir = process.env.CLAUDE_CONFIG_DIR;
+fs.writeFileSync(${JSON.stringify(`${features}.new`)}, ${JSON.stringify(off)}); fs.renameSync(${JSON.stringify(`${features}.new`)}, ${JSON.stringify(features)});`), 0o755);
+    // The switch is on by default, so without the stored `off` the feature is on.
+    const r = await RC.install(passed(w, w.billing), { ...w.o, claude, defaultOn: true });
+    assert.strictEqual(r.ok, !again, r.reason);
+    assert.strictEqual(JSON.parse(read(features)).overrides.rule_compact, again ? 'off' : undefined);
+    if (again) assert.strictEqual(read(w.settings), SETTINGS);
+  }
+});

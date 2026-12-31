@@ -34,8 +34,12 @@
 - [x] E9 When it is asked: once a run, or before each call
   - **Medium** (reading). Asked once, before a run of up to 20 minutes. Fixed: before each call; the run ends `unfinished`, the
     written copy is kept.
-- [ ] E10 Fable F8: an uninstall beside an install by hand
-- [ ] E11 Fable F8: an `off` typed during an install when an `off` was stored before
+- [x] E10 Fable F8: an uninstall beside an install by hand
+  - Reading. Closed: the uninstall removes the install's mark before it asks for the lock, so whichever takes the lock second
+    sees the other.
+- [x] E11 Fable F8: an `off` typed during an install when an `off` was stored before
+  - Reading. Closed: the store file is compared at the start and under the lock. Any write of the store in those seconds counts,
+    since it does not say which switch was written.
 - [x] E12 Tests and planted faults of `80bd7a49`: can each fail
   - Reading. Both tests can fail, and both faults stand in lines still there. Neither covered E2 to E9; `rule_login_env.test.js`
     and eight faults (E2 to E9 in `mutations.js`) do. The suites and the fault run were left to the separate runner.
