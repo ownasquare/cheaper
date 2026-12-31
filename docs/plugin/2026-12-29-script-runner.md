@@ -313,3 +313,12 @@ Still open for T009: the acceptance tests (`tests/e2e/acceptance`) and the line 
 One open point of spec 014, recorded at the coordinator's request and not checked here: a profile stored in the
 Anthropic config folder is still not blocked for automatic runs. `rule_compact` stays off.
 
+## A person's own command in Cheaper's hook entry (M11 of the max review, 2026-12-30)
+
+`cheaper install` and `cheaper uninstall` removed a whole `settings.json` hook entry when one of its commands was
+Cheaper's, so a command a person had added to that entry was lost. Now only Cheaper's commands leave the entry
+(`withoutCheaperHooks` in `cli/src/install.js`), and the entry goes when none is left. This serves every standalone hook
+removal: plain install, plugin install and uninstall (`uninstall.js` calls `dewireStandaloneHook`; unchanged). Proof:
+`cli/test/script_rule_install.test.js`, "a command of the person's own inside one of Cheaper's entries stays". It is in
+the source only: the copy installed from `e5ba526b` does not have it.
+

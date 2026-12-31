@@ -96,6 +96,29 @@ test('a person\'s own hooks and agents stay through install and uninstall', (t) 
   assert.ok(fs.existsSync(path.join(s.claude, 'agents', 'mine.md')));
 });
 
+test('a command of the person\'s own inside one of Cheaper\'s entries stays through install and uninstall', (t) => {
+  const s = sandbox(t);
+  s.install(['agents', 'hook']);
+  const settings = s.settings();
+  const mine = { type: 'command', command: 'echo mine', timeout: 5 };
+  for (const evt of ['SessionStart', 'UserPromptSubmit']) {
+    for (const e of settings.hooks[evt]) e.hooks.push(mine);
+  }
+  fs.writeFileSync(s.settingsFile, JSON.stringify(settings));
+  s.install(['hook']);
+  // Three entries held it: two at session start (policy, script runner), one at the prompt.
+  const count = (evt, command) => s.commands(evt).filter((c) => c === command).length;
+  assert.equal(count('SessionStart', 'echo mine'), 2);
+  assert.equal(count('UserPromptSubmit', 'echo mine'), 1);
+  for (const evt of ['SessionStart', 'UserPromptSubmit']) assert.equal(count(evt, `node "${s.files.hook}" ${evt}`), 1, evt);
+  const before = fs.readFileSync(s.settingsFile, 'utf8');
+  s.install(['hook']);
+  assert.equal(fs.readFileSync(s.settingsFile, 'utf8'), before);
+  s.uninstall(['agents', 'hook']);
+  assert.deepEqual(s.commands('SessionStart'), ['echo mine', 'echo mine']);
+  assert.deepEqual(s.commands('UserPromptSubmit'), ['echo mine']);
+});
+
 test('the Windows commands, by an injected platform', (t) => {
   const s = sandbox(t);
   const cmd = s.out("require('./src/install').cheaperHookCmd('win32')");
