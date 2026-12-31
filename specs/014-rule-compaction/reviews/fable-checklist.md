@@ -69,12 +69,34 @@
 
 ## C. Other fix commits
 
-- [ ] C1 M8, M9, M13, M20 in `797fb678`: `off` during an install, a killed install, two config folders, a build by hand
-- [ ] C2 M11 in `653d3941`: a slow file waits alone
-- [ ] C3 M14, M15 `f9b6b80e`: whole file names; the line that `off` leaves
-- [ ] C4 M12 `96b0beba`: a binding line labelled `moved`
-- [ ] C5 M10 `77dae893`: text written into a copy
-- [ ] C6 `80b69dae` (M17, M18, M19, M21) and `0fc5f643` (`status`)
+- [x] C1 M8, M9, M13, M20 in `797fb678`: `off` during an install, a killed install, two config folders, a build by hand
+  - Reading and probe. M8, M9 and M13 are closed and their tests can fail (a stopped first and later install, a removal
+    by hand during a run, an `off` during the self-check, a second folder at uninstall).
+  - M20 is closed only where the switch is on by default. Medium (F2, probe): where it is off by a profile or a
+    variable, a build or install by hand of one file stores `on`, and that opens the gate for every other file at once.
+  - Low (F8): `off` typed during an install by hand loses when an `off` was already stored before the install began
+    (`rule_compact.js:1186`, `:1232`); after a stored `off` and a notice older than a day, an install by hand of one file
+    removes the `off`, so all other files are then built by themselves, and the command's fixed sentence (`:1341`) reads
+    as if they were not.
+- [x] C2 M11 in `653d3941`: a slow file waits alone
+  - Reading and probe. A call that uses its whole time is the file's (`too_slow`), counts an estimate and lets the next
+    file run; the test can fail. Medium (F3, probe): a call cut by the END OF THE RUN is `stopped`, which does not
+    count as the file's build of the day, so it is paid for again at the next look.
+- [x] C3 M14, M15 `f9b6b80e`: whole file names; the line that `off` leaves
+  - Reading, no finding. The five pairs of the test have a control each (the unchanged name gives no finding), and the
+    line is swept by the look and by a command before any gate (`rule_watch.js:372`, `:444`).
+- [x] C4 M12 `96b0beba`: a binding line labelled `moved`
+  - Reading, no finding. The count asked of the reviewer follows the list (`rule_work.js:225`), the sixth planted line
+    holds none of the program's words, and a work folder judged before the change is not used again (5 of 6).
+  - Low: `should`, `may not`, `cannot`, `avoid` and a bare "No ..." are not in the program's list
+    (`rule_ledger.js:112`), so such a line labelled `moved` still rests on the reviewer alone. The spec says which words.
+- [x] C5 M10 `77dae893`: text written into a copy
+  - Probe: the guard keeps the edited text, its line says so, `status` says so, and the place is the copy again.
+  - Low (F5): the one test (`rule_guard.test.js:369`) calls `keepEdit` alone. Its name says "said, and survives a
+    restore"; its body does neither. No test fails when the call at `rule_guard.js:349-351` is taken out.
+- [x] C6 `80b69dae` (M17, M18, M19, M21) and `0fc5f643` (`status`)
+  - Reading, no finding in the code. `status` now stops after 40 sessions or 256 MB without a record and says "on disk";
+    FR-004 does not say so, only the plugin document does (F7).
 
 ## D. Spec lines against the code
 
