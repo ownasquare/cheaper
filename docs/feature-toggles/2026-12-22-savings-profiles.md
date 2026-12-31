@@ -325,7 +325,7 @@ is still on by hand with `cheaper resources --level 3` (that command is not buil
 fit.
 
 **Not built here.**
-- The dashboard switch (T074). It still sends `{"profile": null}`, which now also forgets the last choice.
+- The dashboard switch was not part of T073; T074 built it (see "On/off switch (dashboard)" below).
 - The free plan's empty `by_hand` (008 FR-098): the gateway does not know a plan.
 
 **Patch A7** ([app-seams-a7.patch](../routing/app-seams-a7.patch), `app.py`, for its owner): the route takes `enabled`, and a
