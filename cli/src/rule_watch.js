@@ -260,9 +260,12 @@ async function install(x, dir, run) {
 // FR-027: an automatic run uses the login the user already has, never another key or address. A build by hand keeps
 // the environment as typed.
 const callEnv = (x, run) => (run.hand ? x.p.env : writer.ownLoginEnv(x.p.env));
+// A device profile's settings on a Mac, for the machine and for the user. A test that names its managed file has none.
+const managedPlists = (x) => x.o.managedPlists || (x.o.managedFile || x.p.platform !== 'darwin' ? []
+  : ['', os.userInfo().username].map((d) => path.join('/Library/Managed Preferences', d, 'com.anthropic.claudecode.plist')));
 const otherAccount = (x) => writer.otherAccount({
-  env: x.p.env, configDir: x.p.claudeDir, cheaperDir: x.p.cheaperDir,
-  managedFile: require('./rule_compact').managedFileOf(x.p, x.o),
+  env: x.p.env, home: x.p.home, configDir: x.p.claudeDir, cheaperDir: x.p.cheaperDir,
+  managedFile: require('./rule_compact').managedFileOf(x.p, x.o), managedPlists: managedPlists(x),
 });
 
 // The work folders made for this file, newest first.
@@ -309,7 +312,7 @@ async function compactOne(x, src, run) {
   if (begun) fs.rmSync(path.join(begun, UNFINISHED), { force: true });
   const r = kept ? { result: 'passed', tokens: 0, putBack: kept.putBack } : await writer.build(made.dir, {
     program: run.program, env: callEnv(x, run), configDir: x.p.claudeDir, stopped: run.stopped, left: run.left,
-    resume: Boolean(begun),
+    resume: Boolean(begun), elsewhere: run.hand ? undefined : () => otherAccount(x),
     pollMs: x.o.pollMs, callMs: x.o.callMs, over: run.hand ? undefined : (n) => usedToday(x) + n >= DAY_TOKENS, writerModel: run.writerModel, reviewModel: run.reviewModel,
   });
   const used = { tokens: r.tokens, putBack: r.putBack, why: r.why, bytesBefore: src.bytes };
