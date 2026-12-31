@@ -461,3 +461,15 @@ test('asking for help never touches the filesystem', () => {
 });
 
 test.after(() => { fs.rmSync(SANDBOX, { recursive: true, force: true }); });
+
+// spec 002 T002: registered, not built. Each says so and exits 2; help and README name them.
+test('commands that are not built yet say so and exit 2', () => {
+  for (const args of [['connect'], ['connect', 'status'], ['disconnect'], ['resources'], ['scorecard', 'x']]) {
+    assert.ok(DOCUMENTED.includes(args[0]), args[0] + ' is not in HELP');
+    const r = run(args);
+    assert.strictEqual(r.status, 2, args.join(' ') + '\n' + r.out);
+    assert.ok(r.out.includes('Not available in this build yet.'), r.out);
+  }
+  assert.strictEqual(run(['profile', 'on']).status, 2);
+  assert.ok(run(['gateway', '--help']).out.includes('--service'));
+});

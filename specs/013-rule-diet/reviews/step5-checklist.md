@@ -249,3 +249,10 @@ These replace the "not run" lines above for `8fafedc6` and `146ae263`.
   among them), the both-ends test and the two `uninstall cli` tests pass. The failure is
   `cli/test/rule_compact_hook.test.js:144`, "the switch: hook, guard and CLI give the same answer", not a diet test.
   CI (Windows) at the same commit passed.
+
+## I. S8 and the planted faults of T001 to T005
+
+- S8 has a test now: "an exclusion that cannot be judged is not added again after the rule changed or the config
+  folder moved" (`cli/test/rule_diet_apply.test.js`), with the rows `held same digest` and `held same path`.
+- `step4-mutations.js` has one row for each planted fault that `tasks.md` names (`T001` to `T005`); it can now run a
+  pytest file for `T005`. Results are recorded in `tasks.md` when the run is in.
