@@ -263,3 +263,24 @@ sections list as not verified.
 The coordinating thread installed the CLI, gateway and plugin from this commit and restarted the gateway. Read back here: plugin 0.5.43 enabled; `cheaper doctor` 0 failing, 2 warnings (both about sealing old log files); the stored switches show `script_runner` on and `rule_compact` off. T009 stays open: its acceptance tests, the `code_sha` and features-route readback and the screenshots of the installed dashboard were not done.
 
 **Desktop install on hold** (2026-12-30): spec 014's review found one of its own fixes in `5b7276b7` incomplete, so the desktop app is not replaced from that commit. The installed app is still 0.4.1, and `rule_compact` is off. T010 waits for a newer commit.
+
+## Install from `e5ba526b` (2026-12-30), T009 readback
+
+The coordinating thread installed the CLI, gateway and plugin from this commit (code as CI passed it at `8294b36d`; only
+docs and specs after it) and restarted the gateway. The desktop hold above is lifted. Read back here:
+
+- Plugin 0.5.46, enabled, the source version.
+- `cheaper doctor`: 0 failing, 2 warnings (both about sealing old log files), 10 ok.
+- `GET /api/v1/features`: `script_runner` on and `rule_compact` off, both stored overrides; `code_sha`
+  `793382424a12a343`. The value before this install was not noted, so a change of it is not shown.
+- Screenshots of the installed Features tab, row and neighbours, dark and light, desktop and 375 px: opened and
+  checked. The row, its badge, info button, Off/On control and reset link match the neighbouring rows; at 375 px the
+  name wraps to two lines and nothing scrolls sideways. Kept outside git, in the coordinator's notes folder
+  (`016-captures`).
+- To undo the switch: turn it off in the Features tab.
+
+Still open for T009: the acceptance tests (`tests/e2e/acceptance`) and the line shown once in a new session at 0.5.46.
+
+One open point of spec 014, recorded at the coordinator's request and not checked here: a profile stored in the
+Anthropic config folder is still not blocked for automatic runs. `rule_compact` stays off.
+
