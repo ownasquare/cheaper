@@ -65,3 +65,24 @@ test('`uninstall rule-compact` says that the choice could not be stored (M19)', 
   const r = spawnSync(process.execPath, ['-e', code], { env, cwd: w.home, encoding: 'utf8', timeout: 60000 });
   assert.match(r.stdout + r.stderr, /2 original\(s\) load again.*NOT stored as off: .*features\.json cannot be read/);
 });
+
+const GROWN = {
+  'gains an import': (w, text) => { put(path.join(w.claude, 'notes.txt'), 'invented\n'); return `${text}\nSee @../notes.txt\n`; },
+  'passes 256 KB': (w, text) => `${text}${'a'.repeat(256 * 1024)}\n`,
+};
+
+for (const [how, change] of Object.entries(GROWN)) {
+  test(`a loaded source that ${how} leaves the set: its original loads again, alone (M17)`, async () => {
+    const w = world();
+    await WATCH.sync({ ...w.o, auto: true });
+    const file = w.files['billing-steps'];
+    const text = change(w, read(file));
+    put(file, text);
+    w.t.now += 2 * 3600 * 1000;
+    await WATCH.sync({ ...w.o, auto: true, noBuild: true });
+    assert.deepStrictEqual(w.installed(), ['rules/tone-notes']);
+    assert.deepStrictEqual(JSON.parse(read(w.settings)).claudeMdExcludes, [w.files['tone-notes']]);
+    assert.ok(!fs.existsSync(w.place('billing-steps')), 'no second text beside the original');
+    assert.strictEqual(read(file), text);
+  });
+}
