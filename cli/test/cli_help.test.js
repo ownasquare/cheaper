@@ -390,10 +390,10 @@ test('`profile` is ONE documented command: its speed|balanced|quality line is ar
   const r = run(['profile', '--help']);
   assert.strictEqual(r.status, 0, r.out);
   for (const s of ['speed | balanced | quality', 'clear', 'show --json']) assert.ok(r.out.includes(s), s + '\n' + r.out);
-  // its neighbours in HELP are chats (before) and savings (after); neither may bleed in
-  assert.ok(!r.out.includes('Chat start, end, duration') && !r.out.includes('Realized savings by period'), r.out);
+  // its neighbours in HELP are chats (before) and connect (after, spec 002 T002); neither may bleed in
+  assert.ok(!r.out.includes('Chat start, end, duration') && !r.out.includes("Route Claude's calls"), r.out);
   const order = ENTRIES.map((e) => e.names[0]);
-  assert.ok(order.indexOf('chats') + 1 === order.indexOf('profile') && order.indexOf('profile') + 1 === order.indexOf('savings'), order.join(','));
+  assert.ok(order.indexOf('chats') + 1 === order.indexOf('profile') && order.indexOf('profile') + 1 === order.indexOf('connect'), order.join(','));
 });
 
 test('an unknown command with --help falls back to the FULL help, never to nothing', () => {
