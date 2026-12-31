@@ -117,6 +117,7 @@ coordinator switched it off. It stays off until the coordinator or the owner dec
 Added after this was written: the notices and `status` were captured as text (`014-captures/notices-and-status.txt`,
 see T008 in `tasks.md`). One low point seen there is open: `status` says `can be swapped` for swapped files until a
 session records what loaded.
+(Fixed later the same day, `254cede9`.)
 
 Not cleared for install or default-on: the last change to the environment of automatic model calls has had no
 review and has never been tried with the real program or a real login. `status` on a large history was timed on

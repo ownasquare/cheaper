@@ -273,6 +273,9 @@ function check(opts) {
   const srcNumbers = allNumbers(source);
   const srcCode = new Set(src.flatMap((l) => literals(l).code));
   const srcWords = new Set((source.toLowerCase().match(new RegExp(`\\b(?:${NUMBER_WORDS})\\b`, 'g'))) || []);
+  const bare = (v) => v.replace(/^\$\{?/, '');
+  // Read the source the same way: `holds` alone rejects a name after a dot, as in `process.env.NAME`.
+  const srcVars = new Set((source.match(VARIABLE) || []).map(bare));
   out.slice(1).forEach((l, i) => {
     const lit = literals(l);
     const at = { copyLine: i + 2 };
@@ -283,7 +286,7 @@ function check(opts) {
     for (const v of lit.url) if (!holds(source, v)) add('url_invented', at);
     for (const v of lit.path) if (!holds(source, v) && !srcLit.path.includes(v)) add('path_invented', at);
     for (const v of lit.flag) if (!holds(source, v) && !srcLit.flag.includes(v)) add('flag_invented', at);
-    for (const v of l.match(VARIABLE) || []) if (!holds(source, v.replace(/^\$\{?/, ''))) add('variable_invented', at);
+    for (const v of (l.match(VARIABLE) || []).map(bare)) if (!srcVars.has(v) && !holds(source, v)) add('variable_invented', at);
   });
 
   // Word for word (FR-009): what the search recorded, and every NAME=v1 marker.
