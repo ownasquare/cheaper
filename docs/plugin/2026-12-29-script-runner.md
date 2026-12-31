@@ -343,3 +343,24 @@ Monitor the Chats table reached past the screen with its right columns unreachab
 captured again yet. It installs from the source tree into a throwaway home; it does not test the copy on the owner's Mac.
 An earlier run on that machine failed because the variable that picks Chrome did not reach it (`heavy-run --env` passes it).
 
+## Gap audit (2026-12-31)
+
+**Read back without a login.**
+- The running gateway's `code_sha` equals the fingerprint computed from the app files of the installed commit
+  `e5ba526b` (`793382424a12a343`), and `GET /api/v1/features` shows `script_runner` on and `rule_compact` off, both
+  stored. This replaces T009's "code_sha changed", which could not be shown because the earlier value was not noted.
+  `dev` has moved since (fingerprint `634273adce5586e8`), so a new install changes the value again.
+- A real desktop session with the installed plugin 0.5.46 got the script-runner line once at a start after a compaction,
+  naming `adaptive-model-router:cheaper-script-runner`, and listed that agent with the tools Bash and Read. That is not a
+  new session, so T009's line stays open. It says nothing about SC-001: that session was told by its own brief not to
+  use the helper.
+
+**Fixed.** Parts of FR-002, the refused-permission edge case and FR-015 had no test: two tests in
+`cli/test/script_rule.test.js` and four planted faults in `reviews/mutations.js`. The changelog lacked the two phone
+fixes. Spec, tasks and the blind-spot list still called M16 open or live sessions "not run".
+
+**Left as it is, with the reason.** F4 of the Fable review (a resumed session without a record can stay withdrawn): it
+needs a plain install, more than 50 sessions and a switch off and on again, and changing it moves the plugin version
+under an install in progress. F3 (a features file with `"version": true` or `NaN` reads on in the list, off in the
+hook): the stricter side would be `features.py`, another thread's file; nothing writes such a file.
+

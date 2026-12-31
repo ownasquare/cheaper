@@ -97,6 +97,21 @@ test('the agent: whose exit code counts, where the log is, and a run that was cu
   }
 });
 
+test('the agent: what it runs, what each answer holds and when it stops (FR-002, edge cases)', () => {
+  const body = AGENT.split(/^---$/m).slice(2).join('---').replace(/\s+/g, ' ');
+  assert.match(body, /Run exactly the commands you were given, in the folder you were given/);
+  assert.match(body, /say that you read only a part/);
+  for (const item of [/the exit code, when there is one/, /pass, fail and skip counts/, /the names of the failing tests or steps/,
+    /the first error lines, as printed/, /the path of the log/]) assert.match(body, item);
+  assert.match(body, /Never retry in a loop, and never try another way around a refused permission: say which command was refused and stop/);
+});
+
+test('the plugin description names the helper, that it runs by default and its switch (FR-015)', () => {
+  const file = path.join(__dirname, '..', 'assets', 'plugin', '.claude-plugin', 'plugin.json');
+  const { description } = JSON.parse(fs.readFileSync(file, 'utf8'));
+  assert.match(description, /By default a helper agent runs scripts and reports the result; the script_runner switch turns that off/);
+});
+
 test('cheapest is tied to the price catalog (FR-005, FR-006)', () => {
   const catalog = require(path.join(__dirname, '..', 'assets', 'gateway', 'app', 'model_prices.json'));
   const cheap = catalog.representative.anthropic.cheap;
