@@ -36,7 +36,7 @@ This implements the alignment-board gate: read the board at its current `origin/
 
 Grok loads project `.claude/settings.json` when the folder is trusted, so this is the hook a Grok session in this repo already runs. No second copy was added under `.grok/`. `session_budget.py` is unchanged. Its matcher is the Claude session-start tool, which Grok does not call.
 
-cheaper-desktop and cheaper-web carry their own copies of this gate (see "How to update this board" on the alignment board). Those copies are not changed here.
+cheaper-desktop `e88a557` and cheaper-web `24b70fa` accept the same Grok payload and still read this board from cheaper-app. The first cheaper-app commit of this change, `0db32d40`, did not include those repos.
 
 ## Proof
 
